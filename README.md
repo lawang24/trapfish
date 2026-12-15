@@ -1,6 +1,6 @@
 # Trapfish
 
-A chess engine that plays for the highest expected value, not necessarily the best move. In other words, "hope chess".
+A chess engine that plays for the highest expected value, not the best move. In other words, "hope chess".
 
 - **Our turn:** take the best of our candidate moves.
 - **Their turn:** average over the moves a human at that rating would actually play,
