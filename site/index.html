@@ -114,6 +114,8 @@
     :root { --pad: 12px; --board: calc(100vw - 2 * var(--pad)); }
     main { flex-direction: column; align-items: center; }
     aside { width: var(--board); max-height: none; overflow: visible; }
+    /* Keep whose turn it is and the moves in view right under the board. */
+    #statusCard { order: -1; }
   }
 </style>
 </head>
@@ -161,7 +163,7 @@
       </div>
     </div>
 
-    <div class="card">
+    <div class="card" id="statusCard">
       <div id="status">Press New game to start.</div>
       <div id="moves"></div>
       <div id="loading" class="muted" style="margin-top:6px"></div>
