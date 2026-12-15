@@ -336,6 +336,7 @@ async function play(uci) {
     // Let the engine apply your move (it handles en passant, promotion and castling details).
     st = (await api("state", { moves: [...st.moves, uci] })).state;
     render();
+    if (!game.started) { game.started = true; track("start"); }  // a game counts once you make a move
     if (!st.over) await botMove();
   } catch (e) { setStatus("Error: " + e.message); }
   busy = false; render(); updateStatus();
@@ -382,15 +383,14 @@ async function newGame() {
   const choice = document.querySelector("#color .on").dataset.v;
   you = choice === "random" ? (Math.random() < .5 ? "white" : "black") : choice;
   orient = you;
-  game = { elo, depth, id: crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2), reported: false };
+  game = { elo, depth, id: crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2), started: false, reported: false };
   $("thinkCard").style.display = "none";
   st = (await api("state", { moves: [] })).state;
   render();
-  track("start");
   if (you === "black") await botMove(); else updateStatus();
 }
 
-// Anonymous counts of games started and finished (functions/api/event.js stores them in D1).
+// Anonymous counts of games started (your first move) and finished (functions/api/event.js stores them in D1).
 function track(type, extra = {}) {
   if (SERVER) return;
   const body = JSON.stringify({ type, game: game.id, elo: game.elo, depth: game.depth, color: you, ...extra });

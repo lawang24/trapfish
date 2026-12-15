@@ -1,5 +1,6 @@
 // Cloudflare Pages Function: POST /api/event records one anonymous game event in D1.
 //
+// "start" is sent on the player's first move of a game (earlier rows, from Dec 15 2026, were sent on page load).
 // The page sends { type: "start" | "end", game, elo, depth, color, result?, reason?, plies? }.
 // Nothing identifying is stored: no IP, no cookies; only the visitor's country from Cloudflare.
 // Table (created once in the D1 console):
