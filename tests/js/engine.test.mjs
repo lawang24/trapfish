@@ -61,7 +61,7 @@ test("Maia's move probabilities and outcome estimates match torch", async () => 
 
 test("bot moves match the Python engine", async () => {
   for (const { game, elo, depth, result: want } of ref.bots) {
-    const got = await botMove(human, ref.games[game], elo, depth);
+    const got = await botMove(human, ref.games[game], elo, depth, { varied: false });
     const what = `${game} @ ${elo} depth ${depth}`;
     assert.equal(got.move, want.move, `${what}: move`);
     close(got.ev, want.ev, 0.002, `${what}: ev`);
