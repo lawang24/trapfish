@@ -308,6 +308,10 @@ function setStatus(text, thinking = false) {
 function updateStatus() {
   if (!st) return;
   if (st.over) {
+    if (!game.reported) {
+      game.reported = true;
+      track("end", { result: st.result, reason: st.reason, plies: st.moves.length });
+    }
     const youWon = (st.result === "1-0" && you === "white") || (st.result === "0-1" && you === "black");
     const msg = st.result === "1/2-1/2" ? "Draw" : youWon ? "You win! Trapfish is reconsidering its life choices." : "Trapfish wins. As foretold.";
     setStatus(`${msg} · ${st.result} (${st.reason})`);
@@ -366,11 +370,19 @@ async function newGame() {
   const choice = document.querySelector("#color .on").dataset.v;
   you = choice === "random" ? (Math.random() < .5 ? "white" : "black") : choice;
   orient = you;
-  game = { elo, depth };
+  game = { elo, depth, id: crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2), reported: false };
   $("thinkCard").style.display = "none";
   st = (await api("state", { moves: [] })).state;
   render();
+  track("start");
   if (you === "black") await botMove(); else updateStatus();
+}
+
+// Anonymous counts of games started and finished (functions/api/event.js stores them in D1).
+function track(type, extra = {}) {
+  if (SERVER) return;
+  const body = JSON.stringify({ type, game: game.id, elo: game.elo, depth: game.depth, color: you, ...extra });
+  try { navigator.sendBeacon("api/event", body); } catch {}
 }
 
 async function undo() {
