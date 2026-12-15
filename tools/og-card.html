@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<!-- Link-preview image (site/og.png, 1200x630). Re-render: node tools/og-card.mjs -->
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../site/vendor/chessground/chessground.cburnett.css">
+<style>
+  :root { --bg:#161512; --text:#e8e6e3; --muted:#9a968f; --accent:#e6a23c; }
+  * { box-sizing:border-box; margin:0; }
+  body { width:1200px; height:630px; background:var(--bg); color:var(--text); overflow:hidden;
+         font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+         display:flex; align-items:center; gap:64px; padding:0 70px 0 55px; }
+  #board { flex:none; width:520px; height:520px; position:relative; border-radius:8px; overflow:hidden;
+           box-shadow:0 20px 60px rgba(0,0,0,.5); display:grid; grid-template:repeat(8,1fr)/repeat(8,1fr); }
+  .sq { position:relative; }
+  .l { background:#f0d9b5; } .d { background:#b58863; }
+  .hl.l { background:#cdd26a; } .hl.d { background:#aaa23a; }
+  piece { position:absolute; inset:0; background-size:cover; }
+  h1 { font-size:104px; font-weight:900; letter-spacing:-3px; line-height:1; }
+  .accent { color:var(--accent); }
+  .hook { font-size:46px; font-weight:700; line-height:1.15; margin-top:26px; letter-spacing:-.5px; }
+  .sub { font-size:28px; color:var(--muted); margin-top:26px; line-height:1.35; }
+</style></head><body>
+<div id="board" class="cg-wrap"></div>
+<div>
+  <h1>Trap<span class="accent">fish</span></h1>
+  <div class="hook">The chess bot that plays the trap you're about to fall for.</div>
+  <div class="sub">Free, in your browser.</div>
+</div>
+<script>
+  // Englund Gambit after 6.Bc3?? Bb4! (the line from the promo video).
+  const fen = "r1b1k1nr/pppp1ppp/2n5/4P3/1b6/2B2N2/PqP1PPPP/RN1QKB1R";
+  const names = { p:"pawn", n:"knight", b:"bishop", r:"rook", q:"queen", k:"king" };
+  const hl = new Set(["f8", "b4"]);
+  const board = document.getElementById("board");
+  fen.split("/").forEach((row, r) => {
+    let f = 0;
+    for (const ch of row) {
+      if (/\d/.test(ch)) { for (let i = 0; i < +ch; i++) add(r, f++); }
+      else add(r, f++, ch);
+    }
+  });
+  function add(r, f, ch) {
+    const sq = document.createElement("div");
+    const name = "abcdefgh"[f] + (8 - r);
+    sq.className = "sq " + ((r + f) % 2 ? "d" : "l") + (hl.has(name) ? " hl" : "");
+    if (ch) {
+      const p = document.createElement("piece");
+      p.className = names[ch.toLowerCase()] + " " + (ch === ch.toUpperCase() ? "white" : "black");
+      sq.appendChild(p);
+    }
+    board.appendChild(sq);
+  }
+</script>
+</body></html>
