@@ -147,7 +147,6 @@
     </div>
 
     <div class="card">
-      <p class="note">Changes apply when you start a new game.</p>
       <label>Your rating: <b id="eloLabel">1500</b></label>
       <input id="elo" type="range" min="600" max="2600" step="50" value="1500">
       <label>Trapfish's search</label>
@@ -187,7 +186,7 @@ import { Chessground } from "./vendor/chessground/chessground.min.js";
 const $ = id => document.getElementById(id);
 const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 let st = null, you = "white", orient = "white", busy = false, elo = 1500, depth = 2;
-// The settings the current game was started with; the controls only take effect on New game.
+// The settings Trapfish uses now; rating and search apply right away, color on New game.
 let game = { elo, depth };
 
 const cg = Chessground($("board"), {
@@ -402,14 +401,14 @@ function seg(id, cb) {
     b.classList.add("on"); cb(b.dataset.v);
   });
 }
-seg("depth", v => depth = +v);
+seg("depth", v => { depth = +v; game.depth = depth; });
 seg("color", () => {});
-$("elo").oninput = e => { elo = +e.target.value; $("eloLabel").textContent = elo; };
+$("elo").oninput = e => { elo = +e.target.value; game.elo = elo; $("eloLabel").textContent = elo; };
 $("newGame").onclick = newGame;
 $("undo").onclick = undo;
 $("flip").onclick = () => { orient = orient === "white" ? "black" : "white"; render(); };
 render();
-// Start a game right away with the default settings; New game restarts with new ones.
+// Start a game right away with the default settings.
 newGame().catch(e => setStatus("Error: " + e.message));
 </script>
 </body>
