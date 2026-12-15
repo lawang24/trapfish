@@ -11,7 +11,8 @@ import { botMove, state } from "./app.js";
 const here = p => new URL(p, import.meta.url).href;
 const FILES = [
   here("../vendor/onnxruntime-web/ort-wasm-simd-threaded.wasm"),
-  here("../models/maia3-5m.onnx"),
+  // Bump ?v= whenever the model changes: browsers cache /models/ for a week (see _headers).
+  here("../models/maia3-5m.onnx?v=60da6b69"),
 ];
 // Rough sizes so the bar moves before the server's Content-Length is known.
 const SIZES = [15_000_000, 21_100_000];
@@ -27,6 +28,8 @@ async function download(urls) {
   return Promise.all(urls.map(async (url, i) => {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`could not load ${url} (${res.status})`);
+    if ((res.headers.get("Content-Type") || "").includes("text/html"))
+      throw new Error(`${url} came back as a web page, not the engine file. Reload the page to try again.`);
     total[i] = +res.headers.get("Content-Length") || total[i];
     const reader = res.body.getReader(), parts = [];
     for (;;) {
