@@ -164,7 +164,7 @@
     </div>
 
     <div class="card" id="statusCard">
-      <div id="status">Press New game to start.</div>
+      <div id="status">Setting up the board…</div>
       <div id="moves"></div>
       <div id="loading" class="muted" style="margin-top:6px"></div>
     </div>
@@ -392,6 +392,8 @@ $("newGame").onclick = newGame;
 $("undo").onclick = undo;
 $("flip").onclick = () => { orient = orient === "white" ? "black" : "white"; render(); };
 render();
+// Start a game right away with the default settings; New game restarts with new ones.
+newGame().catch(e => setStatus("Error: " + e.message));
 </script>
 </body>
 </html>
