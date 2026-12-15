@@ -152,7 +152,7 @@
       <input id="elo" type="range" min="600" max="2600" step="50" value="1500">
       <label>Trapfish's search</label>
       <div class="seg" id="depth">
-        <button data-v="2">Fast (~1s)</button><button data-v="3" class="on">Normal (~4s)</button><button data-v="4">Deep (~11s)</button>
+        <button data-v="2" class="on">Fast (~1s)</button><button data-v="3">Normal (~4s)</button><button data-v="4">Deep (~11s)</button>
       </div>
       <label>You play</label>
       <div class="seg" id="color">
@@ -186,7 +186,7 @@ import { Chessground } from "./vendor/chessground/chessground.min.js";
 
 const $ = id => document.getElementById(id);
 const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-let st = null, you = "white", orient = "white", busy = false, elo = 1500, depth = 3;
+let st = null, you = "white", orient = "white", busy = false, elo = 1500, depth = 2;
 // The settings the current game was started with; the controls only take effect on New game.
 let game = { elo, depth };
 
