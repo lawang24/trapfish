@@ -2,6 +2,11 @@
 
     .venv/bin/python tools/export_onnx.py                 # -> site/models/maia3-5m.onnx
     .venv/bin/python tools/export_onnx.py --check         # also compare against torch
+    .venv/bin/python tools/export_onnx.py --quantize-only # just redo the 8-bit copy
+
+Each export also writes an 8-bit copy (<model>-int8.onnx), which the site serves: about a
+third of the size and ~20% faster in the browser, with nearly identical outputs
+(tests/js/engine.test.mjs checks how close).
 
 Inputs (batch dimension B is dynamic):
     tokens    float32 (B, 64, 96)  8 history frames x 12 piece planes, oldest first
@@ -39,13 +44,27 @@ class Exportable(nn.Module):
         return logits_move, torch.softmax(logits_value, dim=-1)
 
 
+def quantize(src: Path) -> Path:
+    """Dynamic int8 quantization of the weights; activations stay float."""
+    from onnxruntime.quantization import QuantType, quantize_dynamic
+
+    dst = src.with_name(f"{src.stem}-int8.onnx")
+    quantize_dynamic(str(src), str(dst), weight_type=QuantType.QInt8)
+    print(f"wrote {dst} ({dst.stat().st_size / 1e6:.1f} MB)")
+    return dst
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default="maia3-5m")
     ap.add_argument("--out", type=Path, default=None)
     ap.add_argument("--check", action="store_true", help="compare onnxruntime against torch")
+    ap.add_argument("--quantize-only", action="store_true", help="only rebuild the int8 copy")
     args = ap.parse_args()
     out = args.out or ROOT / "site" / "models" / f"{args.model}.onnx"
+    if args.quantize_only:
+        quantize(out)
+        return
     out.parent.mkdir(parents=True, exist_ok=True)
 
     human = HumanModel(args.model)
@@ -66,6 +85,7 @@ def main() -> None:
             do_constant_folding=True,
         )
     print(f"wrote {out} ({out.stat().st_size / 1e6:.1f} MB)")
+    quantize(out)
 
     if args.check:
         import chess

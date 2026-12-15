@@ -12,10 +12,11 @@ const here = p => new URL(p, import.meta.url).href;
 const FILES = [
   here("../vendor/onnxruntime-web/ort-wasm-simd-threaded.wasm"),
   // Bump ?v= whenever the model changes: browsers cache /models/ for a week (see _headers).
-  here("../models/maia3-5m.onnx?v=60da6b69"),
+  // 8-bit copy of Maia-3 (tools/export_onnx.py): a third of the download, ~20% faster.
+  here("../models/maia3-5m-int8.onnx?v=0e390fd0"),
 ];
 // Rough sizes so the bar moves before the server's Content-Length is known.
-const SIZES = [15_000_000, 21_100_000];
+const SIZES = [15_000_000, 6_750_000];
 
 // Threads need a cross-origin isolated page (see coi-sw.js and _headers).
 const threads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;

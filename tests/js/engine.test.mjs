@@ -73,3 +73,28 @@ test("bot moves match the Python engine", async () => {
     console.log(`  ${what}: ${got.san} ${got.ev} in ${got.seconds}s (${got.positions} positions)`);
   }
 });
+
+test("the 8-bit model the site serves stays close to the full model", async () => {
+  // site/models/maia3-5m-int8.onnx comes from tools/export_onnx.py (dynamic int8 weights).
+  const int8 = await HumanModel.load(ort, readFileSync(new URL("site/models/maia3-5m-int8.onnx", root)));
+  let n = 0, sameTop = 0, sumDiff = 0, maxDiff = 0;
+  for (const moves of Object.values(ref.games)) {
+    const p0 = Pos.fromUci(moves);
+    if (p0.outcome()) continue;
+    const positions = [p0, ...p0.children(p0.moves)].filter(p => !p.outcome());
+    for (const elo of [800, 1500, 2200]) {
+      const full = await human.evaluate(positions, elo, elo), q = await int8.evaluate(positions, elo, elo);
+      full.forEach((f, i) => {
+        n++;
+        if (uciOf(f.top[0].move) === uciOf(q[i].top[0].move)) sameTop++;   // cached moves may be copies
+        const d = Math.abs(f.score - q[i].score);
+        sumDiff += d; maxDiff = Math.max(maxDiff, d);
+      });
+    }
+  }
+  console.log(`  int8 vs full over ${n} positions: same top move ${(100 * sameTop / n).toFixed(1)}%, ` +
+              `score diff mean ${(100 * sumDiff / n).toFixed(2)} max ${(100 * maxDiff).toFixed(2)} points`);
+  assert.ok(sameTop / n >= 0.95, "top human move should almost always agree");
+  assert.ok(sumDiff / n < 0.015, "expected scores should agree within ~1.5 points on average");
+  assert.ok(maxDiff < 0.05, "no expected score should be off by 5 points or more");
+});
