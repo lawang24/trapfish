@@ -80,6 +80,7 @@
 
   label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
   label:first-child { margin-top: 0; }
+  .note { margin: 0 0 4px; font-size: 12px; color: var(--muted); font-style: italic; }
   input[type=range] { width: 100%; accent-color: var(--accent); }
   .row { display: flex; gap: 8px; }
   .seg { display: flex; background: var(--bg); border-radius: 6px; padding: 3px; }
@@ -114,8 +115,8 @@
     :root { --pad: 12px; --board: calc(100vw - 2 * var(--pad)); }
     main { flex-direction: column; align-items: center; }
     aside { width: var(--board); max-height: none; overflow: visible; }
-    /* Keep whose turn it is and the moves in view right under the board. */
-    #statusCard { order: -1; }
+    /* Keep whose turn it is, the moves and Trapfish's last move right under the board. */
+    #statusCard, #thinkCard { order: -1; }
   }
 </style>
 </head>
@@ -146,6 +147,7 @@
     </div>
 
     <div class="card">
+      <p class="note">Changes apply when you start a new game.</p>
       <label>Your rating: <b id="eloLabel">1500</b></label>
       <input id="elo" type="range" min="600" max="2600" step="50" value="1500">
       <label>Trapfish's search</label>
@@ -185,6 +187,8 @@ import { Chessground } from "./vendor/chessground/chessground.min.js";
 const $ = id => document.getElementById(id);
 const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 let st = null, you = "white", orient = "white", busy = false, elo = 1500, depth = 3;
+// The settings the current game was started with; the controls only take effect on New game.
+let game = { elo, depth };
 
 const cg = Chessground($("board"), {
   fen: START_FEN,
@@ -328,7 +332,7 @@ async function botMove() {
   const label = () => engineReady ? "Trapfish is plotting…" : "Trapfish is waking up (first move loads the model)…";
   setStatus(label(), true);
   try {
-    const out = await api("bot", { moves: st.moves, elo, depth });
+    const out = await api("bot", { moves: st.moves, elo: game.elo, depth: game.depth });
     st = out.state;
     if (out.move) showThinking(out);
   } finally { clearInterval(timer); busy = false; }
@@ -348,7 +352,7 @@ function showThinking(out) {
   const preds = out.predictions.map(([s, p, v]) => `
     <tr><td>${s}</td><td class="num">${pct(p)}</td><td class="num">${pct(v)}</td></tr>`).join("");
   $("think").innerHTML = `
-    <div style="margin-bottom:8px">Played <b>${out.san}</b>, expecting to score <b>${pct(out.ev)}</b> against a ${elo}.
+    <div style="margin-bottom:8px">Played <b>${out.san}</b>, expecting to score <b>${pct(out.ev)}</b> against a ${game.elo}.
       <span class="muted">(${out.seconds}s)</span></div>
     <table><tr><th>Move</th><th class="num">Expected</th><th>Likely replies</th></tr>${rows}</table>
     <details class="reveal"><summary>What Trapfish expects you to play (spoiler)</summary>
@@ -362,6 +366,7 @@ async function newGame() {
   const choice = document.querySelector("#color .on").dataset.v;
   you = choice === "random" ? (Math.random() < .5 ? "white" : "black") : choice;
   orient = you;
+  game = { elo, depth };
   $("thinkCard").style.display = "none";
   st = (await api("state", { moves: [] })).state;
   render();
