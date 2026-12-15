@@ -1,0 +1,14 @@
+{
+  "name": "trapfish-site",
+  "private": true,
+  "type": "module",
+  "description": "Dev tooling for the static in-browser Trapfish site in site/",
+  "scripts": {
+    "vendor": "node tools/vendor.mjs",
+    "test": "node --test tests/js/"
+  },
+  "devDependencies": {
+    "chess.js": "^1.4.0",
+    "onnxruntime-web": "^1.23.0"
+  }
+}

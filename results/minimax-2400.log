@@ -1,0 +1,9 @@
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+game 0: minimax as white scored 1.0 (checkmate, 41 plies, 224.3s)
+game 1: minimax as black scored 1.0 (adjudicated, 48 plies, 261.9s)
+game 2: minimax as white scored 1.0 (adjudicated, 83 plies, 270.0s)
+game 3: minimax as black scored 0.0 (adjudicated, 52 plies, 269.9s)
+game 4: minimax as white scored 1.0 (checkmate, 5 plies, 5.6s)
+game 5: minimax as black scored 1.0 (adjudicated, 106 plies, 364.9s)
+game 6: minimax as white scored 1.0 (adjudicated, 49 plies, 238.5s)
+game 7: minimax as black scored 0.0 (adjudicated, 91 plies, 254.3s)

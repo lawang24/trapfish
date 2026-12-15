@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trapfish</title>
+<!--trapfish:server-->
+<script>
+  // This one page is used two ways:
+  //  * hosted as a static site, the engine runs in the browser (engine/worker.js);
+  //  * served by `trapfish web` (the Python server), which replaces the marker above with
+  //    window.TRAPFISH_SERVER = true, and moves are computed by the server instead.
+  // Threads need cross-origin isolation. Hosts that can't send the headers get them from
+  // coi-sw.js; reload once so the page comes back under the service worker.
+  if (!window.TRAPFISH_SERVER && !window.crossOriginIsolated && window.isSecureContext && "serviceWorker" in navigator) {
+    navigator.serviceWorker.register("coi-sw.js").then(reg => {
+      if (navigator.serviceWorker.controller || sessionStorage.coiReloaded) return;
+      sessionStorage.coiReloaded = "1";
+      const reload = () => location.reload();
+      if (reg.active) reload();
+      else (reg.installing || reg.waiting).addEventListener("statechange", e => e.target.state === "activated" && reload());
+    }).catch(() => {});
+  }
+</script>
+<link rel="stylesheet" href="vendor/chessground/chessground.base.css">
+<link rel="stylesheet" href="vendor/chessground/chessground.brown.css">
+<link rel="stylesheet" href="vendor/chessground/chessground.cburnett.css">
+<style>
+  :root {
+    --bg: #161512; --panel: #262421; --line: #3a3733; --text: #e8e6e3; --muted: #9a968f;
+    --accent: #e6a23c; --good: #81b64c;
+    --gap: 20px; --pad: 20px; --side: 360px;
+    /* As big as the window allows, leaving room for the side panel. */
+    --board: min(calc(100vh - 2 * var(--pad)), calc(100vw - var(--side) - var(--gap) - 2 * var(--pad)));
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { display: flex; gap: var(--gap); padding: var(--pad); justify-content: center; align-items: flex-start; }
+
+  #boardBox { position: relative; flex: none; }
+  #board { width: var(--board); height: var(--board); box-shadow: 0 8px 30px rgba(0,0,0,.5); }
+
+  /* Coordinates inside the board, coloured against the square they sit on (brown theme). */
+  .cg-wrap coords { font-size: clamp(10px, calc(var(--board) / 50), 15px); font-weight: 700; opacity: 1; font-family: inherit; }
+  .cg-wrap coords.ranks { left: 4px; top: 0; height: 100%; width: 16px; }
+  .cg-wrap coords.ranks coord { transform: none; padding-top: 3px; }
+  .cg-wrap coords.files { left: 0; bottom: 1px; width: 100%; height: 18px; text-transform: none; }
+  .cg-wrap coords.files coord { text-align: right; padding-right: 5px; }
+  .cg-wrap coords coord:nth-child(odd) { color: #f0d9b5; }
+  .cg-wrap coords coord:nth-child(even) { color: #946f51; }
+  .cg-wrap coords.black coord:nth-child(odd) { color: #946f51; }
+  .cg-wrap coords.black coord:nth-child(even) { color: #f0d9b5; }
+
+  #promo { position: absolute; inset: 0; background: rgba(0,0,0,.55); display: none; align-items: center; justify-content: center; z-index: 10; }
+  #promo > div { background: var(--panel); padding: 12px; border-radius: 8px; display: flex; gap: 8px; }
+  #promo button { width: 84px; height: 84px; padding: 4px; background: var(--line); border: 0; border-radius: 6px; cursor: pointer; }
+  #promo button:hover { background: #4a4741; }
+  .promo-piece { width: 100%; height: 100%; }
+  .promo-piece piece { width: 100% !important; height: 100% !important; }
+
+  aside { width: var(--side); flex: none; display: flex; flex-direction: column; gap: 12px;
+          max-height: var(--board); overflow-y: auto; scrollbar-width: thin; }
+  .card { background: var(--panel); border-radius: 8px; padding: 14px 16px; }
+  .card h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); margin: 0 0 10px; }
+
+  .hero h1 { font-size: 26px; margin: 0; letter-spacing: .2px; }
+  .hook { font-size: 16px; font-weight: 600; margin: 6px 0 4px; }
+  .quip { color: var(--muted); font-size: 13px; margin: 0; }
+  .quip em { color: var(--text); font-style: normal; }
+
+  details.how { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+  details.how summary { cursor: pointer; color: var(--accent); font-size: 13px; font-weight: 600; list-style: none; }
+  details.how summary::before { content: "▸ "; }
+  details.how[open] summary::before { content: "▾ "; }
+  details.how p, details.how li { font-size: 13px; color: #cfccc7; margin: 8px 0 0; }
+  details.how ol { padding-left: 18px; margin: 8px 0 0; }
+  details.how b { color: var(--text); }
+
+  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+  label:first-child { margin-top: 0; }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  .row { display: flex; gap: 8px; }
+  .seg { display: flex; background: var(--bg); border-radius: 6px; padding: 3px; }
+  .seg button { flex: 1; background: none; border: 0; color: var(--muted); padding: 6px 4px; border-radius: 4px; cursor: pointer; font: inherit; font-size: 13px; }
+  .seg button.on { background: var(--line); color: var(--text); }
+  button.main { flex: 1; background: var(--good); color: #fff; border: 0; border-radius: 6px; padding: 9px; font: inherit; font-weight: 600; cursor: pointer; }
+  button.alt { background: var(--line); color: var(--text); border: 0; border-radius: 6px; padding: 9px 12px; font: inherit; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+
+  #status { font-weight: 600; min-height: 22px; }
+  #status.thinking::after { content: ""; display: inline-block; width: 10px; height: 10px; margin-left: 8px; border-radius: 50%;
+                            border: 2px solid var(--accent); border-right-color: transparent; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #moves { font-family: ui-monospace, Menlo, monospace; font-size: 13px; max-height: 120px; overflow-y: auto; color: var(--muted); margin-top: 4px; }
+  #moves b { color: var(--text); font-weight: normal; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; color: var(--muted); font-weight: 500; padding: 3px 4px; border-bottom: 1px solid var(--line); }
+  td { padding: 4px; border-bottom: 1px solid #2f2d2a; vertical-align: top; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  tr.best td { color: var(--accent); }
+  .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin-top: 3px; }
+  .bar i { display: block; height: 100%; background: var(--accent); }
+  .muted { color: var(--muted); font-size: 13px; }
+  .foot { margin: 0 4px; font-size: 12px; }
+  .foot a { color: var(--muted); }
+  details.reveal { margin-top: 10px; }
+  details.reveal summary { cursor: pointer; color: var(--accent); font-size: 13px; }
+
+  /* Narrow windows: stack the panel under a full-width board. */
+  @media (max-width: 760px) {
+    :root { --pad: 12px; --board: calc(100vw - 2 * var(--pad)); }
+    main { flex-direction: column; align-items: center; }
+    aside { width: var(--board); max-height: none; overflow: visible; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <section id="boardBox">
+    <div id="board"></div>
+    <div id="promo"><div></div></div>
+  </section>
+
+  <aside>
+    <div class="card hero">
+      <h1>Trapfish</h1>
+      <p class="hook">It doesn't play the best move. It plays the trap you're about to fall for.</p>
+      <p class="quip">Stockfish respects you too much. Trapfish has done its research: it predicts how players at your rating actually respond, and plays the move with the best odds against <em>you</em>. Built to end the game before your coffee cools.</p>
+      <details class="how">
+        <summary>How it works</summary>
+        <p>Normal engines assume you'll always find the best reply. Trapfish assumes you'll play like a typical person at your rating, mistakes included, and plans around that.</p>
+        <ol>
+          <li><b>It predicts you.</b> Maia-3, a neural network trained on millions of Lichess games, estimates how likely a player at your rating is to play each move in a position.</li>
+          <li><b>It looks ahead.</b> A few moves deep, Trapfish takes its own best option on its turns, and on yours it averages over what you'll probably play, weighted by those odds.</li>
+          <li><b>It scores the outcome.</b> At the end of each line, Maia judges how games between two players at your rating usually go from that position.</li>
+          <li><b>It picks the best bet.</b> A move that loses to one hard-to-find reply is still a great choice if most players at your rating won't find it.</li>
+        </ol>
+        <p><b>Your rating</b> sets who Trapfish thinks you are. Set it lower and it gets bolder: cheap traps it would never try against a strong player.</p>
+        <p><b>"Expected"</b> is the share of points Trapfish expects to win from a move (win = 1, draw = ½). 50% means even; 70% means it likes its chances.</p>
+      </details>
+    </div>
+
+    <div class="card">
+      <label>Your rating: <b id="eloLabel">1500</b></label>
+      <input id="elo" type="range" min="600" max="2600" step="50" value="1500">
+      <label>Trapfish's search</label>
+      <div class="seg" id="depth">
+        <button data-v="2">Fast (~1s)</button><button data-v="3" class="on">Normal (~4s)</button><button data-v="4">Deep (~11s)</button>
+      </div>
+      <label>You play</label>
+      <div class="seg" id="color">
+        <button data-v="white" class="on">White</button><button data-v="black">Black</button><button data-v="random">Random</button>
+      </div>
+      <div class="row" style="margin-top:14px">
+        <button class="main" id="newGame">New game</button>
+        <button class="alt" id="undo">Undo</button>
+        <button class="alt" id="flip" title="Flip board">⇅</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div id="status">Press New game to start.</div>
+      <div id="moves"></div>
+      <div id="loading" class="muted" style="margin-top:6px"></div>
+    </div>
+
+    <div class="card" id="thinkCard" style="display:none">
+      <h2>Trapfish's last move</h2>
+      <div id="think"></div>
+    </div>
+    <p class="muted foot"><span id="where">Runs entirely in your browser.</span> Move prediction by
+      <a href="https://github.com/CSSLab/maia3">Maia-3</a> (AGPL-3.0) ·
+      <a id="source" href="https://github.com/lawang24/trapfish">Source code</a></p>
+  </aside>
+</main>
+
+<script type="module">
+import { Chessground } from "./vendor/chessground/chessground.min.js";
+
+const $ = id => document.getElementById(id);
+const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+let st = null, you = "white", orient = "white", busy = false, elo = 1500, depth = 3;
+
+const cg = Chessground($("board"), {
+  fen: START_FEN,
+  orientation: "white",
+  coordinates: true,
+  animation: { enabled: true, duration: 200 },
+  highlight: { lastMove: true, check: true },
+  movable: { free: false, color: undefined, showDests: true, events: { after: onUserMove } },
+  premovable: { enabled: false },
+  draggable: { enabled: true, showGhost: true },
+  drawable: { enabled: true },
+});
+window.addEventListener("resize", () => cg.redrawAll());
+
+function myTurn() { return st && !st.over && st.turn === you && !busy; }
+
+function dests() {
+  const map = new Map();
+  for (const m of st.legal) {
+    const from = m.slice(0, 2), to = m.slice(2, 4);
+    if (!map.has(from)) map.set(from, []);
+    if (!map.get(from).includes(to)) map.get(from).push(to);
+  }
+  return map;
+}
+
+function render() {
+  cg.set({
+    fen: st ? st.fen : START_FEN,
+    orientation: orient,
+    turnColor: st ? st.turn : "white",
+    lastMove: st && st.last ? [st.last.slice(0, 2), st.last.slice(2, 4)] : undefined,
+    check: !!(st && st.check),
+    movable: { color: myTurn() ? you : undefined, dests: myTurn() ? dests() : new Map() },
+  });
+  renderMoves();
+}
+
+function renderMoves() {
+  if (!st || !st.sans.length) { $("moves").innerHTML = ""; return; }
+  let html = "";
+  st.sans.forEach((s, i) => { if (i % 2 === 0) html += `${i / 2 + 1}. `; html += `<b>${s}</b> `; });
+  $("moves").innerHTML = html;
+  $("moves").scrollTop = 1e9;
+}
+
+function onUserMove(orig, dest) {
+  if (!myTurn()) { render(); return; }
+  const cands = st.legal.filter(m => m.startsWith(orig + dest));
+  if (cands.length === 1) return play(cands[0]);
+  if (cands.length > 1) return askPromotion(cands);
+  render();  // not legal: snap back
+}
+
+function askPromotion(cands) {
+  const box = $("promo"), inner = box.firstElementChild;
+  inner.innerHTML = "";
+  const names = { q: "queen", r: "rook", b: "bishop", n: "knight" };
+  for (const k of ["q", "r", "b", "n"]) {
+    const mv = cands.find(m => m.endsWith(k));
+    const b = document.createElement("button");
+    b.title = names[k];
+    b.innerHTML = `<div class="cg-wrap promo-piece"><piece class="${names[k]} ${you}"></piece></div>`;
+    b.onclick = () => { box.style.display = "none"; play(mv); };
+    inner.appendChild(b);
+  }
+  box.style.display = "flex";
+}
+
+// Where moves are computed: the Python server (`trapfish web`), or a worker in this tab.
+const SERVER = !!window.TRAPFISH_SERVER;
+const calls = new Map();
+let nextId = 0, engineReady = SERVER, engineError = null, engine = null;
+if (SERVER) {
+  $("where").textContent = "Running on your computer.";
+} else {
+  engine = new Worker(new URL("./engine/worker.js", import.meta.url), { type: "module" });
+  engine.onmessage = onEngineMessage;
+}
+function onEngineMessage({ data: msg }) {
+  if (msg.type === "progress") {
+    const mb = x => (x / 1e6).toFixed(0);
+    $("loading").textContent = `Loading Trapfish's brain… ${mb(msg.loaded)} / ${mb(msg.total)} MB`;
+  } else if (msg.type === "ready") {
+    engineReady = true;
+    $("loading").textContent = "";
+    console.log(`Trapfish engine ready (${msg.threads} thread${msg.threads > 1 ? "s" : ""})`);
+  } else if (msg.type === "failed") {
+    engineError = msg.error;
+    $("loading").textContent = "Could not load the engine: " + msg.error;
+  } else {
+    const call = calls.get(msg.id);
+    calls.delete(msg.id);
+    msg.error ? call.reject(new Error(msg.error)) : call.resolve(msg.data);
+  }
+}
+
+async function api(type, body) {
+  if (SERVER) {
+    const r = await fetch(`api/${type}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || r.statusText);
+    return j;
+  }
+  return new Promise((resolve, reject) => {
+    const id = nextId++;
+    calls.set(id, { resolve, reject });
+    engine.postMessage({ id, type, ...body });
+  });
+}
+
+function setStatus(text, thinking = false) {
+  $("status").textContent = text;
+  $("status").classList.toggle("thinking", thinking);
+}
+
+function updateStatus() {
+  if (!st) return;
+  if (st.over) {
+    const youWon = (st.result === "1-0" && you === "white") || (st.result === "0-1" && you === "black");
+    const msg = st.result === "1/2-1/2" ? "Draw" : youWon ? "You win! Trapfish is reconsidering its life choices." : "Trapfish wins. As foretold.";
+    setStatus(`${msg} · ${st.result} (${st.reason})`);
+  } else setStatus(st.turn === you ? "Your move" + (st.check ? " — check!" : "") : "Trapfish to move");
+}
+
+async function play(uci) {
+  busy = true;
+  try {
+    // Let the engine apply your move (it handles en passant, promotion and castling details).
+    st = (await api("state", { moves: [...st.moves, uci] })).state;
+    render();
+    if (!st.over) await botMove();
+  } catch (e) { setStatus("Error: " + e.message); }
+  busy = false; render(); updateStatus();
+}
+
+async function botMove() {
+  busy = true;
+  const t0 = Date.now();
+  const timer = setInterval(() => setStatus(engineReady ? `Trapfish is plotting… ${((Date.now() - t0) / 1000).toFixed(0)}s` : label(), true), 250);
+  const label = () => engineReady ? "Trapfish is plotting…" : "Trapfish is waking up (first move loads the model)…";
+  setStatus(label(), true);
+  try {
+    const out = await api("bot", { moves: st.moves, elo, depth });
+    st = out.state;
+    if (out.move) showThinking(out);
+  } finally { clearInterval(timer); busy = false; }
+  render(); updateStatus();
+}
+
+const pct = x => (x * 100).toFixed(0) + "%";
+
+function showThinking(out) {
+  $("thinkCard").style.display = "";
+  const rows = out.candidates.map((c, i) => `
+    <tr class="${i === 0 ? "best" : ""}">
+      <td>${c.san}</td>
+      <td class="num">${pct(c.ev)}<div class="bar"><i style="width:${c.ev * 100}%"></i></div></td>
+      <td class="muted">${c.replies.slice(0, 3).map(([s, p]) => `${s} ${pct(p)}`).join(", ")}</td>
+    </tr>`).join("");
+  const preds = out.predictions.map(([s, p, v]) => `
+    <tr><td>${s}</td><td class="num">${pct(p)}</td><td class="num">${pct(v)}</td></tr>`).join("");
+  $("think").innerHTML = `
+    <div style="margin-bottom:8px">Played <b>${out.san}</b>, expecting to score <b>${pct(out.ev)}</b> against a ${elo}.
+      <span class="muted">(${out.seconds}s)</span></div>
+    <table><tr><th>Move</th><th class="num">Expected</th><th>Likely replies</th></tr>${rows}</table>
+    <details class="reveal"><summary>What Trapfish expects you to play (spoiler)</summary>
+      <table style="margin-top:6px"><tr><th>Your move</th><th class="num">Chance</th><th class="num">Trapfish's score after</th></tr>${preds}</table>
+      <div class="muted" style="margin-top:6px">A high "score after" means that reply is exactly what Trapfish was hoping for.</div>
+    </details>`;
+}
+
+async function newGame() {
+  if (busy) return;
+  const choice = document.querySelector("#color .on").dataset.v;
+  you = choice === "random" ? (Math.random() < .5 ? "white" : "black") : choice;
+  orient = you;
+  $("thinkCard").style.display = "none";
+  st = (await api("state", { moves: [] })).state;
+  render();
+  if (you === "black") await botMove(); else updateStatus();
+}
+
+async function undo() {
+  if (busy || !st || !st.moves.length) return;
+  let moves = st.moves.slice(0, -1);
+  // Go back to your own turn.
+  const turnAfter = moves.length % 2 === 0 ? "white" : "black";
+  if (turnAfter !== you && moves.length) moves = moves.slice(0, -1);
+  st = (await api("state", { moves })).state;
+  render();
+  if (st.turn !== you && !st.over) await botMove(); else updateStatus();
+}
+
+function seg(id, cb) {
+  $(id).querySelectorAll("button").forEach(b => b.onclick = () => {
+    $(id).querySelectorAll("button").forEach(x => x.classList.remove("on"));
+    b.classList.add("on"); cb(b.dataset.v);
+  });
+}
+seg("depth", v => depth = +v);
+seg("color", () => {});
+$("elo").oninput = e => { elo = +e.target.value; $("eloLabel").textContent = elo; };
+$("newGame").onclick = newGame;
+$("undo").onclick = undo;
+$("flip").onclick = () => { orient = orient === "white" ? "black" : "white"; render(); };
+render();
+</script>
+</body>
+</html>

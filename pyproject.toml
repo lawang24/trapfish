@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "trapfish"
+version = "0.1.0"
+description = "A chess engine that plays for expected score against humans, not for the objectively best move"
+requires-python = ">=3.10,<3.13"
+dependencies = [
+  # Last torch with Intel-Mac wheels; newer machines can relax this.
+  "torch>=2.2",
+  "numpy<2",
+  "python-chess>=1.10",
+  "huggingface-hub>=0.23",
+  "maia3 @ git+https://github.com/CSSLab/maia3@1e13597c42d4858b7cfd7cfdae01e297263364b2",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+trapfish = "trapfish.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["trapfish*"]
