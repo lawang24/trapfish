@@ -24,6 +24,23 @@
         "/Users/larry/trapfish/site"
       ],
       "port": 8766
+    },
+    {
+      "name": "trapfish-pages",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "wrangler",
+        "pages",
+        "dev",
+        "site",
+        "--d1",
+        "DB=75b4391f-3566-444d-97db-7551fe562d58",
+        "--port",
+        "8788",
+        "--ip",
+        "127.0.0.1"
+      ],
+      "port": 8788
     }
   ]
 }

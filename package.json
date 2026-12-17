@@ -9,6 +9,7 @@
   },
   "devDependencies": {
     "chess.js": "^1.4.0",
-    "onnxruntime-web": "^1.23.0"
+    "onnxruntime-web": "^1.23.0",
+    "wrangler": "^4.175.0"
   }
 }

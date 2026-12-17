@@ -334,9 +334,16 @@ async function play(uci) {
   busy = true;
   try {
     // Let the engine apply your move (it handles en passant, promotion and castling details).
+    const fen = st.fen, ply = st.moves.length, ms = Date.now() - game.turnAt;
     st = (await api("state", { moves: [...st.moves, uci] })).state;
     render();
-    if (!game.started) { game.started = true; track("start"); }  // a game counts once you make a move
+    if (!game.started) {  // a game counts once you make a move
+      game.started = true; track("start");
+      game.queue.splice(0).forEach(m => track(m.type, m));
+    }
+    // What Trapfish's last search thought of this move: [san, probability, its expected score after].
+    const pred = (game.preds[ply] || []).find(p => p[0] === st.sans[ply]);
+    logMove({ type: "move", side: "player", ply, uci, san: st.sans[ply], fen, ev: pred?.[2], prob: pred?.[1], ms });
     if (!st.over) await botMove();
   } catch (e) { setStatus("Error: " + e.message); }
   busy = false; render(); updateStatus();
@@ -349,10 +356,15 @@ async function botMove() {
   const label = () => engineReady ? "Trapfish is plotting…" : "Trapfish is waking up (first move loads the model)…";
   setStatus(label(), true);
   try {
+    const fen = st.fen, ply = st.moves.length;
     const out = await api("bot", { moves: st.moves, elo: game.elo, depth: game.depth });
     st = out.state;
-    if (out.move) showThinking(out);
-  } finally { clearInterval(timer); busy = false; }
+    if (out.move) {
+      showThinking(out);
+      game.preds[ply + 1] = out.predictions;
+      logMove({ type: "move", side: "bot", ply, uci: out.move, san: out.san, fen, ev: out.ev, ms: Math.round(out.seconds * 1000) });
+    }
+  } finally { clearInterval(timer); busy = false; game.turnAt = Date.now(); }
   render(); updateStatus();
 }
 
@@ -383,19 +395,30 @@ async function newGame() {
   const choice = document.querySelector("#color .on").dataset.v;
   you = choice === "random" ? (Math.random() < .5 ? "white" : "black") : choice;
   orient = you;
-  game = { elo, depth, id: crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2), started: false, reported: false };
+  abandon("new game");
+  game = { elo, depth, id: crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2),
+           started: false, reported: false, queue: [], preds: {}, turnAt: Date.now() };
   $("thinkCard").style.display = "none";
   st = (await api("state", { moves: [] })).state;
   render();
   if (you === "black") await botMove(); else updateStatus();
 }
 
-// Anonymous counts of games started (your first move) and finished (functions/api/event.js stores them in D1).
+// Anonymous game records: games started (your first move), finished and abandoned, plus every move and undo
+// with its position and Trapfish's numbers. functions/api/event.js stores them in D1; nothing identifies you.
 function track(type, extra = {}) {
   if (SERVER) return;
   const body = JSON.stringify({ type, game: game.id, elo: game.elo, depth: game.depth, color: you, ...extra });
   try { navigator.sendBeacon("api/event", body); } catch {}
 }
+// Moves made before your first move (Trapfish's opening move when you play black) wait until the game counts.
+function logMove(m) { game.started ? track(m.type, m) : game.queue.push(m); }
+function abandon(reason) {
+  if (!game.started || game.reported || !st) return;
+  game.reported = true;
+  track("abandon", { reason, plies: st.moves.length });
+}
+addEventListener("pagehide", () => abandon("left page"));
 
 async function undo() {
   if (busy || !st || !st.moves.length) return;
@@ -403,6 +426,8 @@ async function undo() {
   // Go back to your own turn.
   const turnAfter = moves.length % 2 === 0 ? "white" : "black";
   if (turnAfter !== you && moves.length) moves = moves.slice(0, -1);
+  logMove({ type: "undo", ply: moves.length });
+  game.turnAt = Date.now();
   st = (await api("state", { moves })).state;
   render();
   if (st.turn !== you && !st.over) await botMove(); else updateStatus();
