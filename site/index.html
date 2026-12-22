@@ -123,6 +123,24 @@
   details.reveal { margin-top: 10px; }
   details.reveal summary { cursor: pointer; color: var(--accent); font-size: 13px; }
 
+  #reviewCard { flex-shrink: 0; }
+  #reviewCard p { margin: 0 0 8px; font-size: 13px; }
+  .reviewLegend { display: flex; gap: 16px; margin: 8px 0; font-size: 12px; color: var(--muted); }
+  .reviewLegend i { display: inline-block; width: 16px; margin-right: 5px; vertical-align: middle; border-top: 2px solid var(--accent); }
+  .reviewLegend .field i { border-top: 2px dashed var(--muted); }
+  #reviewChart { display: block; width: 100%; height: auto; cursor: pointer; }
+  #reviewChart text { font-size: 11px; fill: var(--muted); }
+  #reviewDetail { border-top: 1px solid var(--line); padding-top: 8px; font-size: 12px; color: var(--muted); }
+  .reviewValues { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; }
+  .reviewValues b { color: var(--text); }
+  .reviewValues .yours { color: var(--accent); }
+  .reviewValues .positive { color: var(--good); }
+  .reviewValues .negative { color: #e08c79; }
+  #reviewNote { font-size: 11px; margin-top: 7px; color: var(--muted); }
+  #moves { position: relative; }
+  #moves b.reviewed { color: var(--accent); background: var(--line); border-radius: 3px; }
+  aside.reviewing .card { flex-shrink: 0; }
+
   /* Narrow windows: stack the panel under a full-width board. */
   @media (max-width: 760px) {
     :root { --pad: 12px; --board: calc(100vw - 2 * var(--pad)); }
@@ -130,6 +148,7 @@
     aside { width: var(--board); max-height: none; overflow: visible; }
     /* Keep whose turn it is, the moves and Trapfish's last move right under the board. */
     #statusCard, #thinkCard { order: -1; }
+    #reviewCard { order: -2; }
   }
 </style>
 </head>
@@ -141,6 +160,15 @@
   </section>
 
   <aside>
+    <div class="card" id="reviewCard" hidden>
+      <h2>Game review</h2>
+      <p>Your expected score vs. other Trapfish players</p>
+      <div class="reviewLegend"><span><i></i>You</span><span class="field"><i></i>Site average</span></div>
+      <svg id="reviewChart" viewBox="0 0 320 192" role="img" aria-label="Expected score by player move number" tabindex="0"></svg>
+      <div id="reviewDetail" aria-live="polite"></div>
+      <div id="reviewNote"></div>
+      <div class="muted" style="font-size:11px;margin-top:3px">← → Review board positions</div>
+    </div>
     <div class="card hero">
       <h1>Trapfish</h1>
       <p class="hook">A chess bot that plays for the highest expected value, not the best move. In other words, "hope chess".</p>
@@ -228,12 +256,13 @@ function dests() {
 }
 
 function render() {
+  const position = game.review ? game.positions[game.review.position] : st;
   cg.set({
-    fen: st ? st.fen : START_FEN,
+    fen: position ? position.fen : START_FEN,
     orientation: orient,
-    turnColor: st ? st.turn : "white",
-    lastMove: st && st.last ? [st.last.slice(0, 2), st.last.slice(2, 4)] : undefined,
-    check: !!(st && st.check),
+    turnColor: position ? position.turn : "white",
+    lastMove: position && position.last ? [position.last.slice(0, 2), position.last.slice(2, 4)] : [],
+    check: !!(position && position.check),
     movable: { color: myTurn() ? you : undefined, dests: myTurn() ? dests() : new Map() },
   });
   renderMoves();
@@ -242,9 +271,14 @@ function render() {
 function renderMoves() {
   if (!st || !st.sans.length) { $("moves").innerHTML = ""; return; }
   let html = "";
-  st.sans.forEach((s, i) => { if (i % 2 === 0) html += `${i / 2 + 1}. `; html += `<b>${s}</b> `; });
+  st.sans.forEach((s, i) => {
+    if (i % 2 === 0) html += `${i / 2 + 1}. `;
+    html += `<b class="${game.review?.position === i + 1 ? "reviewed" : ""}">${s}</b> `;
+  });
   $("moves").innerHTML = html;
-  $("moves").scrollTop = 1e9;
+  const selected = $("moves").querySelector(".reviewed");
+  if (selected) $("moves").scrollTop = selected.offsetTop - $("moves").clientHeight / 2;
+  else $("moves").scrollTop = game.review?.position === 0 ? 0 : 1e9;
 }
 
 function onUserMove(orig, dest) {
@@ -327,6 +361,7 @@ function updateStatus() {
     const youWon = (st.result === "1-0" && you === "white") || (st.result === "0-1" && you === "black");
     const msg = st.result === "1/2-1/2" ? "Draw" : youWon ? "You win! Trapfish is reconsidering its life choices." : "Trapfish wins. As foretold.";
     setStatus(`${msg} · ${st.result} (${st.reason})`);
+    if (!game.review) showReview();
   } else setStatus(st.turn === you ? "Your move" + (st.check ? " — check!" : "") : "Trapfish to move");
 }
 
@@ -336,6 +371,7 @@ async function play(uci) {
     // Let the engine apply your move (it handles en passant, promotion and castling details).
     const fen = st.fen, ply = st.moves.length, ms = Date.now() - game.turnAt;
     st = (await api("state", { moves: [...st.moves, uci] })).state;
+    game.positions.push(st);
     render();
     if (!game.started) {  // a game counts once you make a move
       game.started = true; track("start");
@@ -343,6 +379,7 @@ async function play(uci) {
     }
     // What Trapfish's last search thought of this move: [san, probability, its expected score after].
     const pred = (game.preds[ply] || []).find(p => p[0] === st.sans[ply]);
+    game.scores[ply] = pred?.[2] == null ? null : 1 - pred[2];
     logMove({ type: "move", side: "player", ply, uci, san: st.sans[ply], fen, ev: pred?.[2], prob: pred?.[1], ms });
     if (!st.over) await botMove();
   } catch (e) { setStatus("Error: " + e.message); }
@@ -360,6 +397,7 @@ async function botMove() {
     const out = await api("bot", { moves: st.moves, elo: game.elo, depth: game.depth });
     st = out.state;
     if (out.move) {
+      game.positions.push(st);
       showThinking(out);
       game.preds[ply + 1] = out.predictions;
       logMove({ type: "move", side: "bot", ply, uci: out.move, san: out.san, fen, ev: out.ev, ms: Math.round(out.seconds * 1000) });
@@ -393,13 +431,16 @@ function showThinking(out) {
 async function newGame() {
   if (busy) return;
   const choice = document.querySelector("#color .on").dataset.v;
+  abandon("new game");
+  hideReview();
   you = choice === "random" ? (Math.random() < .5 ? "white" : "black") : choice;
   orient = you;
-  abandon("new game");
   game = { elo, depth, id: crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2),
-           started: false, reported: false, queue: [], preds: {}, turnAt: Date.now() };
+           started: false, reported: false, queue: [], preds: {}, scores: {}, positions: [], turnAt: Date.now() };
   $("thinkCard").style.display = "none";
-  st = (await api("state", { moves: [] })).state;
+  busy = true;
+  try { st = (await api("state", { moves: [] })).state; } finally { busy = false; }
+  game.positions.push(st);
   render();
   if (you === "black") await botMove(); else updateStatus();
 }
@@ -426,12 +467,123 @@ async function undo() {
   // Go back to your own turn.
   const turnAfter = moves.length % 2 === 0 ? "white" : "black";
   if (turnAfter !== you && moves.length) moves = moves.slice(0, -1);
+  busy = true;
+  try { st = (await api("state", { moves })).state; } finally { busy = false; }
+  hideReview();
+  game.positions = game.positions.slice(0, moves.length + 1);
+  game.positions[moves.length] = st;
+  for (const ply of Object.keys(game.scores)) if (+ply >= moves.length) delete game.scores[ply];
+  for (const ply of Object.keys(game.preds)) if (+ply > moves.length) delete game.preds[ply];
   logMove({ type: "undo", ply: moves.length });
   game.turnAt = Date.now();
-  st = (await api("state", { moves })).state;
   render();
   if (st.turn !== you && !st.over) await botMove(); else updateStatus();
 }
+
+// Scores are kept locally for the active game so the review does not depend on beacon delivery.
+function hideReview() {
+  game.review = null;
+  $("reviewCard").hidden = true;
+  $("reviewCard").parentElement.classList.remove("reviewing");
+}
+
+async function showReview() {
+  const review = { position: st.moves.length, field: new Map(), status: "Loading site average…" };
+  game.review = review;
+  $("reviewCard").hidden = false;
+  $("reviewCard").parentElement.classList.add("reviewing");
+  $("reviewCard").parentElement.scrollTop = 0;
+  render();
+  renderReview();
+  try {
+    if (SERVER) throw new Error("Site averages are unavailable in local server mode");
+    const response = await fetch(`api/review?game=${encodeURIComponent(game.id)}`);
+    if (!response.ok) throw new Error("Site average unavailable");
+    const data = await response.json();
+    review.field = new Map(data.moves.filter(row => Number.isInteger(row.move) && row.move > 0 &&
+      Number.isFinite(row.score) && row.score >= 0 && row.score <= 1 &&
+      Number.isInteger(row.games) && row.games > 0).map(row => [row.move, row]));
+    review.status = review.field.size ? "" : "No other games with scored moves yet.";
+  } catch {
+    review.status = "Site average unavailable.";
+  }
+  if (game.review === review) renderReview();
+}
+
+function reviewMoves() {
+  const moves = [{ ply: -1, move: 0, score: 0.5, field: 0.5 }];
+  for (let ply = you === "white" ? 0 : 1; ply < st.moves.length; ply += 2) {
+    const move = Math.floor(ply / 2) + 1;
+    const field = game.review.field.get(move);
+    moves.push({ ply, move, san: st.sans[ply], score: game.scores[ply], field: field?.score, games: field?.games });
+  }
+  return moves;
+}
+
+function renderReview() {
+  const review = game.review;
+  const moves = reviewMoves();
+  const selected = moves.findLast(m => m.ply < review.position);
+  const x = move => 36 + move * 270 / Math.max(1, moves.length - 1);
+  const y = score => 151 - score * 125;
+  const grid = [0, .25, .5, .75, 1].map(score => `
+    <line x1="36" x2="306" y1="${y(score)}" y2="${y(score)}" stroke="var(--line)"/>
+    <text x="30" y="${y(score) + 4}" text-anchor="end">${pct(score)}</text>`).join("");
+  const ticks = moves.filter((m, i) => i === moves.length - 1 ||
+    (i % Math.max(1, Math.ceil(moves.length / 5)) === 0 && i < moves.length - Math.ceil(moves.length / 5)));
+  const labels = ticks.map(m => `<text x="${x(m.move)}" y="166" text-anchor="middle">${m.move}</text>`).join("");
+  function series(key, color, dashed = false) {
+    const path = moves.map((m, i) => m[key] == null ? "" :
+      `${i === 0 || moves[i - 1][key] == null ? "M" : "L"}${x(m.move)} ${y(m[key])}`).join(" ");
+    const points = moves.filter(m => m[key] != null).map(m => `
+      <circle cx="${x(m.move)}" cy="${y(m[key])}" r="${m === selected ? 4.5 : 2.5}" fill="${color}">
+        <title>${m.move === 0 ? "Starting position" : `Move ${m.move}`}: ${pct(m[key])}${key === "field" && m.games != null ? ` (${m.games} games)` : ""}</title>
+      </circle>`).join("");
+    return `<path d="${path}" fill="none" stroke="${color}" stroke-width="2" stroke-dasharray="${dashed ? "5 4" : "none"}"/>${points}`;
+  }
+  $("reviewChart").innerHTML = `
+    <text x="36" y="13">Expected score</text>
+    ${grid}${labels}
+    ${selected ? `<line x1="${x(selected.move)}" x2="${x(selected.move)}" y1="26" y2="151"
+      stroke="var(--accent)" stroke-dasharray="3 4" opacity=".6"/>` : ""}
+    ${series("field", "var(--muted)", true)}
+    ${series("score", "var(--accent)")}
+    <text x="171" y="184" text-anchor="middle">Your move number</text>`;
+  if (selected.move > 0) {
+    const diff = selected.score == null || selected.field == null ? null : Math.round(100 * (selected.score - selected.field));
+    $("reviewDetail").innerHTML = `<div class="reviewValues"><b>${selected.move}. ${selected.san}</b>
+      <span>You <b class="yours">${selected.score == null ? "—" : pct(selected.score)}</b> · Site <b>${selected.field == null ? "—" : pct(selected.field)}</b></span>
+      ${diff == null ? "" : `<b class="${diff > 0 ? "positive" : diff < 0 ? "negative" : ""}">${diff > 0 ? "+" : ""}${diff} pp</b>`}</div>
+      ${selected.games == null ? "" : `<div>${selected.games.toLocaleString()} other games</div>`}`;
+  } else {
+    $("reviewDetail").textContent = "Starting position · You 50% · Site 50%";
+  }
+  $("reviewNote").textContent = review.status || "Site average at each move across other games. Gaps indicate unavailable scores.";
+}
+
+function reviewPosition(position) {
+  if (!game.review || busy) return;
+  game.review.position = Math.max(0, Math.min(st.moves.length, position));
+  render();
+  renderReview();
+}
+
+$("reviewChart").addEventListener("click", e => {
+  if (!game.review) return;
+  const moves = reviewMoves();
+  const rect = $("reviewChart").getBoundingClientRect();
+  const x = (e.clientX - rect.left) * 320 / rect.width;
+  const index = Math.max(0, Math.min(moves.length - 1, Math.round((x - 36) / 270 * (moves.length - 1))));
+  reviewPosition(moves[index].ply + 1);
+});
+
+document.addEventListener("keydown", e => {
+  if (!game.review || busy || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey ||
+      e.target.closest?.("input, textarea, select, [contenteditable]")) return;
+  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+  e.preventDefault();
+  reviewPosition(game.review.position + (e.key === "ArrowLeft" ? -1 : 1));
+});
 
 function seg(id, cb) {
   $(id).querySelectorAll("button").forEach(b => b.onclick = () => {

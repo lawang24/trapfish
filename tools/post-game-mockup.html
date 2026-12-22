@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trapfish · Post-game review mockup</title>
+<link rel="stylesheet" href="../site/vendor/chessground/chessground.cburnett.css">
+<style>
+:root{color-scheme:dark;--bg:#161512;--panel:#262421;--line:#3a3733;--text:#e8e6e3;--muted:#9a968f;--accent:#e6a23c;--good:#81b64c;--bad:#e08c79}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+header{max-width:1280px;margin:auto;padding:24px 24px 12px;display:flex;justify-content:space-between;align-items:center}header strong{font-size:25px}small,.muted{color:var(--muted)}.mock{font-size:12px;color:var(--muted)}
+main{max-width:1280px;margin:auto;padding:12px 24px 36px;display:grid;grid-template-columns:minmax(280px,1fr) minmax(400px,1.08fr);gap:20px;align-items:start}
+.card{background:var(--panel);border-radius:8px;padding:18px;margin-bottom:14px}h1{font-size:26px;margin:0 0 3px}h2{font-size:17px;margin:0 0 5px}p{margin:5px 0 12px}.board{display:grid;grid-template-columns:repeat(8,1fr);aspect-ratio:1;box-shadow:0 8px 30px #0008}.square{position:relative;display:grid;place-items:center;background:#f0d9b5}.square.dark{background:#946f51}.square.highlight{box-shadow:inset 0 0 0 4px #e6a23c}.square piece{display:block;width:100%;height:100%;background-size:contain;background-position:center;background-repeat:no-repeat}.coord{position:absolute;bottom:2px;right:4px;font-size:11px;font-weight:700;color:#674d36}.dark .coord{color:#f0d9b5}
+.board-caption{display:flex;justify-content:space-between;align-items:center;margin:12px 0;gap:8px}.board-caption strong{font-size:17px}.nav{display:flex;gap:6px}button{font:inherit;border:0;border-radius:5px;background:var(--line);color:var(--text);cursor:pointer;padding:7px 12px}button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.result{display:flex;justify-content:space-between;align-items:center;gap:10px}.outcome{font-weight:650;color:var(--text);background:var(--line);padding:6px 12px;border-radius:5px;font-variant-numeric:tabular-nums}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:17px 0 1px}.stat{padding:12px;background:var(--bg);border-radius:6px}.stat strong{font-size:25px;display:block;line-height:1.4;font-variant-numeric:tabular-nums}.positive{color:var(--good)}.negative{color:var(--bad)}.legend{display:flex;gap:18px;font-size:12px;color:var(--muted);margin:15px 0 9px}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;background:var(--accent)}.diamond{display:inline-block;width:9px;height:9px;background:#a29e96;transform:rotate(45deg);margin-right:6px}.axis,.move-row{display:grid;grid-template-columns:64px 1fr 61px;align-items:center;gap:10px}.axis{font-size:11px;color:var(--muted);padding:0 8px 4px}.ticks{display:flex;justify-content:space-between}.move-row{width:100%;background:none;border:1px solid transparent;text-align:left;border-radius:5px;padding:9px 7px;font-size:13px}.move-row:hover{background:#302e2a}.move-row.selected{background:#302a22;border-color:#6d5534}.move-row .delta{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}.track{height:21px;position:relative;background:linear-gradient(90deg,transparent calc(25% - 1px),#ffffff10 25%,transparent calc(25% + 1px),transparent calc(50% - 1px),#ffffff14 50%,transparent calc(50% + 1px),transparent calc(75% - 1px),#ffffff10 75%,transparent calc(75% + 1px)),#1d1b19;border-radius:3px}.mark{position:absolute;top:50%;transform:translate(-50%,-50%);width:10px;height:10px;background:var(--accent);border-radius:50%;z-index:2}.field{background:#b5b0a5;border-radius:1px;transform:translate(-50%,-50%) rotate(45deg);width:8px;height:8px;z-index:1}.connector{position:absolute;height:3px;top:9px;background:#807565}.na{font-size:11px;color:var(--muted);position:absolute;top:2px;left:8px}
+.detail-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px}.big{font-size:24px;font-weight:650}.detail-note{font-size:13px;color:var(--muted)}table{border-collapse:collapse;width:100%;font-size:13px;margin:12px 0}th,td{padding:8px 5px;border-bottom:1px solid var(--line);text-align:left}th{font-weight:500;color:var(--muted);font-size:12px}td:last-child,th:last-child{text-align:right}tr.played{color:var(--accent)}.prob{display:flex;align-items:center;gap:8px}.probbar{height:5px;background:var(--line);width:65px;border-radius:3px}.probbar i{display:block;height:100%;background:#858078;border-radius:3px}tr.played .probbar i{background:var(--accent)}.footnote{font-size:12px;color:var(--muted);margin:0}details{margin-top:12px;font-size:12px;color:var(--muted)}summary{cursor:pointer;color:var(--accent)}
+@media(max-width:800px){main{grid-template-columns:1fr;padding:10px 14px}header{padding:15px 14px}.board{max-width:540px;margin:auto}.card{padding:14px}}
+
+#chart svg{display:block;width:100%;height:auto;overflow:visible}.plot-label{fill:var(--muted);font-size:11px}.plot-grid{stroke:var(--line);stroke-width:1}.series-player{stroke:var(--accent);stroke-width:2.5;fill:none;stroke-linejoin:round}.series-field{stroke:#a29e96;stroke-width:2;stroke-dasharray:5 4;fill:none;stroke-linejoin:round}.chart-point{cursor:pointer;outline:none}.chart-point:focus-visible{stroke:white;stroke-width:2}.axis-title{fill:var(--muted);font-size:11px}.detail-values{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:14px}.detail-values>div{background:var(--bg);padding:10px;border-radius:5px}.detail-values strong{display:block;font-size:23px}.detail-values small{font-size:11px}.selection-line{stroke:var(--accent);stroke-width:1;stroke-dasharray:3 4;opacity:.65}
+
+:root{--pad:20px;--gap:20px;--side:360px;--board:min(calc(100vh - 2 * var(--pad)),calc(100vw - var(--side) - var(--gap) - 2 * var(--pad)))}
+main{max-width:none;margin:0;display:flex;justify-content:center;align-items:flex-start;gap:var(--gap);padding:var(--pad)}
+.board-section{flex:none;width:var(--board)}.board{width:100%;max-width:none}.board-caption{font-size:13px;margin:10px 0}.board-caption strong{font-size:14px}
+aside{width:var(--side);flex:none;display:flex;flex-direction:column;gap:12px;max-height:var(--board);overflow-y:auto;scrollbar-width:thin}
+.card{margin:0;padding:14px 16px}.card h2{font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin:0 0 10px}
+.hero h1{font-size:26px;margin:0;letter-spacing:.2px}.hook{font-size:16px;font-weight:600;margin:6px 0 4px}.quip{color:var(--muted);font-size:13px;margin:0}
+details.how{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}details.how summary{font-size:13px;font-weight:600}details.how p,details.how li{font-size:13px;margin:8px 0 0}
+label{display:block;color:var(--muted);font-size:13px;margin:10px 0 4px}label:first-child{margin-top:0}.seg{display:flex;background:var(--bg);border-radius:6px;padding:3px}.seg button{flex:1;background:none;color:var(--muted);padding:6px 4px;font-size:13px}.seg button.on{background:var(--line);color:var(--text)}input[type=range]{width:100%;accent-color:var(--accent)}
+.row{display:flex;gap:8px}button.main{flex:1;background:var(--good);color:white;font-weight:600;padding:9px}button.alt{padding:9px 12px}
+#status{font-weight:600;min-height:22px}#moves{font:13px/1.6 ui-monospace,Menlo,monospace;color:var(--muted);margin-top:4px}#moves b{font-weight:normal;color:var(--text)}
+.review-description{font-size:13px;margin:0}.legend{margin:9px 0 3px;gap:12px}.diamond{width:13px;height:0;border-top:2px dashed #a29e96;transform:none;vertical-align:middle;background:none}
+#detail{border-top:1px solid var(--line);padding-top:8px;font-size:12px;color:var(--muted)}.compact-detail{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.compact-detail b{color:var(--text);font-size:13px}.compact-detail strong{font-size:13px}.mock-note{font-size:11px;margin-top:7px}.foot{margin:0 4px;font-size:12px}.foot a{color:var(--muted)}
+@media(max-width:760px){:root{--pad:12px;--board:calc(100vw - 2 * var(--pad))}main{flex-direction:column;align-items:center}aside{width:var(--board);max-height:none;overflow:visible}}
+</style>
+</head>
+<body>
+<main>
+<section class="board-section">
+<div class="board cg-wrap" id="board" aria-label="Chess position"></div>
+</section>
+<aside>
+<div class="card" id="reviewCard">
+<h2>Game review</h2>
+<p class="review-description">Your expected score vs. other Trapfish players</p>
+<div class="legend"><span><i class="dot"></i>You</span><span><i class="diamond"></i>Site average</span></div>
+<div id="chart"></div>
+<div id="detail"></div>
+<p class="footnote mock-note">Illustrative data · Average of other games at each move</p>
+</div>
+    <div class="card hero">
+      <h1>Trapfish</h1>
+      <p class="hook">A chess bot that plays for the highest expected value, not the best move. In other words, "hope chess".</p>
+      <p class="quip">Most engines assume you'll find the best reply. Trapfish uses Maia-3, a model trained on millions of Lichess games, to predict what a player at your rating will actually play, then picks the move that scores best against that. Built to end the game before your coffee cools.</p>
+      <details class="how">
+        <summary>How it works</summary>
+        <p>Normal engines assume you'll always find the best reply. Trapfish assumes you'll play like a typical person at your rating, mistakes included, and plans around that.</p>
+        <ol>
+          <li><b>It predicts you.</b> Maia-3, a neural network trained on millions of Lichess games, estimates how likely a player at your rating is to play each move in a position.</li>
+          <li><b>It looks ahead.</b> A few moves deep, Trapfish takes its own best option on its turns, and on yours it averages over what you'll probably play, weighted by those odds.</li>
+          <li><b>It scores the outcome.</b> At the end of each line, Maia judges how games between two players at your rating usually go from that position.</li>
+          <li><b>It picks the best bet.</b> A move that loses to one hard-to-find reply is still a great choice if most players at your rating won't find it.</li>
+        </ol>
+        <p><b>Your rating</b> sets who Trapfish thinks you are. Set it lower and it gets bolder: cheap traps it would never try against a strong player.</p>
+        <p><b>"Expected"</b> is the share of points Trapfish expects to win from a move (win = 1, draw = ½). 50% means even; 70% means it likes its chances.</p>
+      </details>
+    </div>
+
+    <div class="card">
+      <label>Your rating: <b id="eloLabel">1500</b></label>
+      <input id="elo" type="range" min="600" max="2600" step="50" value="1500">
+      <label>Trapfish's search</label>
+      <div class="seg" id="depth">
+        <button data-v="2">Fast (~1s)</button><button data-v="3" class="on">Normal (~4s)</button><button data-v="4">Deep (~11s)</button>
+      </div>
+      <label>You play</label>
+      <div class="seg" id="color">
+        <button data-v="white" class="on">White</button><button data-v="black">Black</button><button data-v="random">Random</button>
+      </div>
+      <div class="row" style="margin-top:14px">
+        <button class="main" id="newGame">New game</button>
+        <button class="alt" id="undo">Undo</button>
+        <button class="alt" id="flip" title="Flip board">⇅</button>
+      </div>
+    </div>
+
+
+<div class="card" id="statusCard">
+<div id="status">Trapfish wins. As foretold. · 0-1 (checkmate)</div>
+<div id="moves">1. <b>e4</b> e5 &nbsp; 2. <b>Nf3</b> Nc6 &nbsp; 3. <b>Bc4</b> Nd4 &nbsp; 4. <b>Nxe5</b> Qg5 &nbsp; 5. <b>Nxf7</b> Qxg2 &nbsp; 6. <b>Rf1</b> Qxe4+ &nbsp; 7. <b>Be2</b> Nf3#</div>
+</div>
+<div class="card" id="thinkCard">
+<h2>Trapfish's last move</h2>
+<div>Played <b>Nf3#</b>, expecting to score <b>100%</b> against a 1500. <span class="muted">(0.1s)</span></div>
+<table><tr><th>Move</th><th>Expected</th><th>Likely replies</th></tr><tr class="played"><td>Nf3#</td><td>100%</td><td>Checkmate</td></tr><tr><td>Qxe2+</td><td>98%</td><td>Qxe2</td></tr></table>
+<details><summary>What Trapfish expects you to play (spoiler)</summary><p class="muted">No legal replies after checkmate.</p></details>
+</div>
+<p class="muted foot">Runs entirely in your browser. Move prediction by <a href="https://github.com/CSSLab/maia3">Maia-3</a> (AGPL-3.0) · <a href="https://github.com/lawang24/trapfish">Source code</a></p>
+</aside>
+</main>
+<script>
+const moves = [
+ {san:'Start',fen:'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR',field:50,score:50},
+ {san:'e4',fen:'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR',from:'e2',to:'e4',field:50,count:1232},
+ {san:'Nf3',fen:'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR',from:'g1',to:'f3',field:48,score:54,count:1128},
+ {san:'Bc4',fen:'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R',from:'f1',to:'c4',field:44,score:51,count:1007},
+ {san:'Nxe5',fen:'r1bqkbnr/pppp1ppp/8/4p3/2BnP3/5N2/PPPP1PPP/RNBQK2R',from:'f3',to:'e5',field:41,score:27,count:891},
+ {san:'Nxf7',fen:'r1b1kbnr/pppp1ppp/8/4N1q1/2BnP3/8/PPPP1PPP/RNBQK2R',from:'e5',to:'f7',field:40,score:16,count:780},
+ {san:'Rf1',fen:'r1b1kbnr/pppp1Npp/8/8/2BnP3/8/PPPP1PqP/RNBQK2R',from:'h1',to:'f1',field:38,score:10,count:694},
+ {san:'Be2',fen:'r1b1kbnr/pppp1Npp/8/8/2Bnq3/8/PPPP1P1P/RNBQKR2',from:'c4',to:'e2',field:36,score:0,count:607}
+];
+let selected=moves.length-1;
+let reviewing=false;
+const $=id=>document.getElementById(id);
+const score=m=>m.score;
+const signed=n=>(n>0?'+':n<0?'−':'')+Math.abs(n)+' pp';
+const shade=n=>n>0?'positive':n<0?'negative':'muted';
+function render(){
+ const m=moves[selected];
+ const x=i=>37+i*270/(moves.length-1),y=v=>161-v*1.35;
+ const grid=[0,25,50,75,100].map(v=>`<line class="plot-grid" x1="37" x2="307" y1="${y(v)}" y2="${y(v)}"/><text class="plot-label" x="30" y="${y(v)+4}" text-anchor="end">${v}%</text>`).join('');
+ const labels=moves.map((move,i)=>`<text class="plot-label" x="${x(i)}" y="175" text-anchor="middle">${i}</text><text class="plot-label" x="${x(i)}" y="187" text-anchor="middle">${move.san}</text>`).join('');
+ const line=key=>moves.map((move,i)=>move[key]==null?'':`${i===0||moves[i-1][key]==null?'M':'L'}${x(i)} ${y(move[key])}`).join(' ');
+ const otherPoints=moves.map((move,i)=>`<circle class="chart-point" data-index="${i}" cx="${x(i)}" cy="${y(move.field)}" r="4" fill="#a29e96"><title>Move ${i}: other players ${move.field}%${move.count==null?"":` · ${move.count} games`}</title></circle>`).join('');
+ const playerPoints=moves.map((move,i)=>move.score==null?'':`<circle class="chart-point" data-index="${i}" cx="${x(i)}" cy="${y(move.score)}" r="${i===selected?6:4.5}" fill="#e6a23c" tabindex="0" role="button" aria-label="Move ${i} ${move.san}, your score ${move.score}%"><title>Your move ${i}. ${move.san}: ${move.score}%</title></circle>`).join('');
+ $('chart').innerHTML=`<svg viewBox="0 0 320 209" role="img" aria-label="Expected score over the game, you versus other players"><text class="axis-title" x="37" y="11">Expected score</text>${grid}<line class="selection-line" x1="${x(selected)}" x2="${x(selected)}" y1="26" y2="161"/><path class="series-field" d="${line('field')}"/><path class="series-player" d="${line('score')}"/>${otherPoints}${playerPoints}${labels}<text class="axis-title" x="172" y="205" text-anchor="middle">Your move number</text></svg>`;
+ $('chart').querySelectorAll('[data-index]').forEach(point=>{point.onclick=()=>{selected=Number(point.dataset.index);reviewing=true;render()};point.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();point.click()}}});
+ const squares=(reviewing?m.fen:'r1b1kbnr/pppp1Npp/8/8/4q3/5n2/PPPPBP1P/RNBQKR2').split('/').flatMap(rank=>Array.from(rank).flatMap(c=>/\d/.test(c)?Array(Number(c)).fill(''):c));
+ const kinds={p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen',k:'king'};
+ $('board').innerHTML=squares.map((p,i)=>{const r=Math.floor(i/8),f=i%8,coord='abcdefgh'[f]+(8-r);return '<div class="square '+((r+f)%2?'dark ':'')+(reviewing&&[m.from,m.to].includes(coord)?'highlight':'')+'">'+(p?'<piece class="'+kinds[p.toLowerCase()]+' '+(p===p.toUpperCase()?'white':'black')+'"></piece>':'')+(r===7?'<span class="coord">'+coord[0]+'</span>':'')+'</div>'}).join('');
+ const v=score(m),diff=v-m.field;
+ $('detail').innerHTML=selected===0?'Starting position · You 50% · Site 50%':v==null?`<b>${selected}. ${m.san}</b> · Your score unavailable. Site average ${m.field}%.`:`<div class="compact-detail"><b>${selected}. ${m.san}</b><span>You <b style="color:var(--accent)">${v}%</b> · Site <b>${m.field}%</b></span><strong class="${shade(diff)}">${signed(diff)}</strong></div><span>${m.count.toLocaleString()} other games</span>`;
+
+}
+document.addEventListener('keydown', e=>{
+ if(!['ArrowLeft','ArrowRight'].includes(e.key)||e.target.closest('input,select,textarea'))return;
+ e.preventDefault();
+ selected=Math.max(0,Math.min(moves.length-1,selected+(e.key==='ArrowLeft'?-1:1)));
+ reviewing=true;
+ render();
+});
+render();
+</script>
+</body>
+</html>
