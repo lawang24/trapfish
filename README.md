@@ -62,3 +62,19 @@ cross-origin isolation: on Cloudflare Pages `site/_headers` provides it; on GitH
 - Built for Intel Macs too: torch is pinned to 2.2.x there, and `trapfish/_compat.py`
   supplies the `RMSNorm` layer Maia-3 expects from newer torch.
 - Maia-3 is AGPL-3.0. If Trapfish is ever served publicly (e.g. a web app), AGPL obligations apply.
+
+## Reviewing channel submissions
+
+On the Pages site, players can opt in below the game review. Only **Submit game**
+sends a display name. The first valid submission creates `channel_submissions`
+in the existing `DB` D1 binding. Each row holds one game's credit, submission
+time in milliseconds, and final move sequence in UCI notation. The game ID links
+it to the existing events and move scores. Display names are unverified, so
+review the credit and replay the moves before featuring a game.
+
+Run [the private queue query](tools/channel-submissions.sql) in the
+`trapfish-events` D1 console or use the database UUID with the Cloudflare CLI.
+
+```sh
+cf d1 query "$DATABASE_ID" --sql "$(cat tools/channel-submissions.sql)"
+```

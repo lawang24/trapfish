@@ -138,6 +138,15 @@
   .reviewValues .positive { color: var(--good); }
   .reviewValues .negative { color: #e08c79; }
   #reviewNote { font-size: 11px; margin-top: 7px; color: var(--muted); }
+  #channel { margin-top: 12px; padding-top: 9px; border-top: 1px solid var(--line); font-size: 13px; }
+  #invite { width: 100%; padding: 6px 0; color: var(--accent); background: none; border: 0; font: inherit; font-weight: 600; cursor: pointer; text-align: left; }
+  #invite::after { content: "＋"; float: right; }
+  #channel p { margin: 5px 0 10px; font-size: 12px; color: #c1bdb6; }
+  #credit { width: 100%; box-sizing: border-box; padding: 9px; color: var(--text); background: var(--bg); border: 1px solid #57534e; border-radius: 6px; font-size: 16px; margin-bottom: 10px; }
+  #channel .row { justify-content: flex-end; }
+  #channel button.main { background: var(--accent); color: var(--bg); flex: none; }
+  #channelError { color: #efa491; margin-top: 6px; }
+  #channelSaved { color: var(--good); overflow-wrap: anywhere; }
   #moves { position: relative; }
   #moves b.reviewed { color: var(--accent); background: var(--line); border-radius: 3px; }
   aside.reviewing .card { flex-shrink: 0; }
@@ -169,6 +178,21 @@
       <div id="reviewDetail" aria-live="polite"></div>
       <div id="reviewNote"></div>
       <div class="muted" style="font-size:11px;margin-top:3px">← → Review board positions</div>
+      <div id="channel" hidden>
+        <button id="invite" aria-controls="channelForm">Submit this game to the channel</button>
+        <form id="channelForm" hidden>
+          <strong>Submit this game for a feature</strong>
+          <p id="permission">By submitting, you agree that your moves and display name may appear on the Trapfish channel if selected. A nickname is fine.</p>
+          <label for="credit">Public display name</label>
+          <input id="credit" maxlength="24" required autocomplete="off" placeholder="e.g. KnightOwl" aria-describedby="permission">
+          <div class="row">
+            <button class="alt" type="button" id="cancelSubmission">Cancel</button>
+            <button class="main" id="submitGame" disabled>Submit game</button>
+          </div>
+          <div id="channelError" role="alert"></div>
+        </form>
+        <div id="channelSaved" role="status" hidden>✓ Submitted for consideration<p>Channel credit · <b id="savedName"></b></p></div>
+      </div>
     </div>
     <div class="card hero">
       <h1>Trapfish</h1>
@@ -366,6 +390,7 @@ function updateStatus() {
   if (!st) return;
   if (st.over) {
     if (!game.reported) {
+      game.canSubmit = !SERVER;
       game.reported = true;
       track("end", { result: st.result, reason: st.reason, plies: st.moves.length });
     }
@@ -466,7 +491,7 @@ async function newGame() {
 }
 
 // Anonymous game records: games started (your first move), finished and abandoned, plus every move and undo
-// with its position and Trapfish's numbers. functions/api/event.js stores them in D1; nothing identifies you.
+// with its position and Trapfish's numbers. Only an explicit channel submission links a name to a game.
 function track(type, extra = {}) {
   if (SERVER) return;
   const body = JSON.stringify({ type, game: game.id, elo: game.elo, depth: game.depth, color: you, ...extra });
@@ -503,13 +528,77 @@ async function undo() {
 // Scores are kept locally for the active game so the review does not depend on beacon delivery.
 function hideReview() {
   game.review = null;
+  game.canSubmit = false;
+  $("channelForm").reset();
+  $("savedName").textContent = "";
   $("reviewCard").hidden = true;
   $("reviewCard").parentElement.classList.remove("reviewing");
 }
 
+function closeSubmission() {
+  $("channelForm").reset();
+  $("channelForm").hidden = true;
+  $("invite").hidden = false;
+  $("submitGame").disabled = true;
+  $("channelError").textContent = "";
+}
+$("invite").onclick = () => {
+  $("invite").hidden = true;
+  $("channelForm").hidden = false;
+  $("credit").focus();
+};
+$("cancelSubmission").onclick = () => {
+  closeSubmission();
+  $("invite").focus();
+};
+$("channelForm").onkeydown = e => {
+  if (e.key === "Escape") $("cancelSubmission").click();
+};
+$("credit").oninput = () => {
+  $("submitGame").disabled = !$("credit").value.trim();
+  $("channelError").textContent = "";
+};
+$("channelForm").onsubmit = async e => {
+  e.preventDefault();
+  const review = game.review, name = $("credit").value.trim();
+  if (!review || !game.canSubmit || !name || $("submitGame").disabled) return;
+  $("submitGame").disabled = $("cancelSubmission").disabled = $("credit").disabled = true;
+  $("submitGame").textContent = "Submitting…";
+  $("channelError").textContent = "";
+  try {
+    const response = await fetch("api/submission", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ game: game.id, name, moves: st.moves, consent: true }),
+    });
+    if (game.review !== review) return;
+    if (response.status === 204) {
+      game.canSubmit = false;
+      $("channelForm").hidden = true;
+      $("savedName").textContent = name;
+      $("channelSaved").hidden = false;
+    } else if (response.status === 400) {
+      $("channelError").textContent = "Try a different display name, up to 24 characters.";
+    } else {
+      $("channelError").textContent = "Couldn’t save this game. Please retry in a moment.";
+    }
+  } catch {
+    if (game.review === review) $("channelError").textContent = "Check your connection and try again.";
+  } finally {
+    if (game.review === review) {
+      $("submitGame").disabled = $("cancelSubmission").disabled = $("credit").disabled = false;
+      $("submitGame").textContent = "Submit game";
+    }
+  }
+};
+
 async function showReview() {
   const review = { position: st.moves.length, field: new Map(), status: "Loading site average…" };
   game.review = review;
+  closeSubmission();
+  $("credit").disabled = $("cancelSubmission").disabled = false;
+  $("submitGame").textContent = "Submit game";
+  $("channelSaved").hidden = true;
+  $("channel").hidden = true;
   $("reviewCard").hidden = false;
   $("reviewCard").parentElement.classList.add("reviewing");
   $("reviewCard").parentElement.scrollTop = 0;
@@ -518,6 +607,10 @@ async function showReview() {
   try {
     if (SERVER) throw new Error("Site averages are unavailable in local server mode");
     const response = await fetch(`api/review?game=${encodeURIComponent(game.id)}`);
+    if (game.review === review && game.canSubmit && response.ok &&
+        response.headers.get("Content-Type")?.includes("application/json")) {
+      $("channel").hidden = false;
+    }
     if (!response.ok) throw new Error("Site average unavailable");
     const data = await response.json();
     review.field = new Map(data.moves.filter(row => Number.isInteger(row.move) && row.move > 0 &&
