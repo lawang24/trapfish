@@ -64,6 +64,7 @@ test("bot moves match the Python engine", async () => {
     const got = await botMove(human, ref.games[game], elo, depth, { varied: false });
     const what = `${game} @ ${elo} depth ${depth}`;
     assert.equal(got.move, want.move, `${what}: move`);
+    assert.equal(got.positionEv, got.ev, `${what}: unvaried reply matches the position score`);
     close(got.ev, want.ev, 0.002, `${what}: ev`);
     assert.deepEqual(got.candidates.map(c => c.san), want.candidates.map(c => c.san), `${what}: candidates`);
     got.candidates.forEach((c, i) => close(c.ev, want.candidates[i].ev, 0.002, `${what}: ${c.san} ev`));

@@ -92,6 +92,7 @@ class App:
         return {
             "move": best.move.uci(),
             "san": best.san,
+            "positionEv": round(result.root.value, 3),
             "ev": round(best.ev, 3),
             "candidates": candidates,
             "predictions": predictions,

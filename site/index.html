@@ -101,6 +101,7 @@
   .seg button.on { background: var(--line); color: var(--text); }
   button.main { flex: 1; background: var(--good); color: #fff; border: 0; border-radius: 6px; padding: 9px; font: inherit; font-weight: 600; cursor: pointer; }
   button.alt { background: var(--line); color: var(--text); border: 0; border-radius: 6px; padding: 9px 12px; font: inherit; cursor: pointer; }
+  button.main.resign { background: #a44435; }
   button:disabled { opacity: .5; cursor: default; }
 
   #status { font-weight: 600; min-height: 22px; }
@@ -199,7 +200,7 @@
         <button data-v="white" class="on">White</button><button data-v="black">Black</button><button data-v="random">Random</button>
       </div>
       <div class="row" style="margin-top:14px">
-        <button class="main" id="newGame">New game</button>
+        <button class="main" id="gameAction">New game</button>
         <button class="alt" id="undo">Undo</button>
         <button class="alt" id="flip" title="Flip board">⇅</button>
       </div>
@@ -255,7 +256,17 @@ function dests() {
   return map;
 }
 
+function canResign() {
+  // Trapfish's opening move alone doesn't count when you play Black.
+  return !!st && !st.over && st.moves.length > (you === "white" ? 0 : 1);
+}
+
 function render() {
+  const action = $("gameAction");
+  const active = canResign();
+  action.textContent = active ? "Resign" : "New game";
+  action.classList.toggle("resign", active);
+  action.disabled = busy || !st;
   const position = game.review ? game.positions[game.review.position] : st;
   cg.set({
     fen: position ? position.fen : START_FEN,
@@ -377,16 +388,23 @@ async function play(uci) {
       game.started = true; track("start");
       game.queue.splice(0).forEach(m => track(m.type, m));
     }
-    // What Trapfish's last search thought of this move: [san, probability, its expected score after].
-    const pred = (game.preds[ply] || []).find(p => p[0] === st.sans[ply]);
-    game.scores[ply] = pred?.[2] == null ? null : 1 - pred[2];
-    logMove({ type: "move", side: "player", ply, uci, san: st.sans[ply], fen, ev: pred?.[2], prob: pred?.[1], ms });
-    if (!st.over) await botMove();
+    const san = st.sans[ply];
+    const prob = game.preds[ply]?.find(p => p[0] === san)?.[1];
+    const move = { type: "move", side: "player", ply, uci, san, fen, prob, ms };
+    if (st.over) {
+      const botWin = you === "white" ? "0-1" : "1-0";
+      recordPlayerMove(move, st.result === "1/2-1/2" ? 0.5 : st.result === botWin ? 1 : 0);
+    } else await botMove(move);
   } catch (e) { setStatus("Error: " + e.message); }
   busy = false; render(); updateStatus();
 }
 
-async function botMove() {
+function recordPlayerMove(move, ev) {
+  game.scores[move.ply] = 1 - ev;
+  logMove({ ...move, ev });
+}
+
+async function botMove(playerMove) {
   busy = true;
   const t0 = Date.now();
   const timer = setInterval(() => setStatus(engineReady ? `Trapfish is plotting… ${((Date.now() - t0) / 1000).toFixed(0)}s` : label(), true), 250);
@@ -395,6 +413,8 @@ async function botMove() {
   try {
     const fen = st.fen, ply = st.moves.length;
     const out = await api("bot", { moves: st.moves, elo: game.elo, depth: game.depth });
+    // The reply search starts from the actual position, even for unpredicted moves.
+    if (playerMove) recordPlayerMove(playerMove, out.positionEv ?? out.ev);
     st = out.state;
     if (out.move) {
       game.positions.push(st);
@@ -594,7 +614,13 @@ function seg(id, cb) {
 seg("depth", v => { depth = +v; game.depth = depth; });
 seg("color", () => {});
 $("elo").oninput = e => { elo = +e.target.value; game.elo = elo; $("eloLabel").textContent = elo; };
-$("newGame").onclick = newGame;
+$("gameAction").onclick = () => {
+  if (busy) return;
+  if (!canResign()) return newGame();
+  st = { ...st, over: true, result: you === "white" ? "0-1" : "1-0", reason: "resignation" };
+  render();
+  updateStatus();
+};
 $("undo").onclick = undo;
 $("flip").onclick = () => { orient = orient === "white" ? "black" : "white"; render(); };
 render();

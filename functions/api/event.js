@@ -21,7 +21,7 @@
 //   ply   Half-moves played before this move (so the move is number ply + 1); for "undo", half-moves left after it.
 //   fen   The position before the move.
 //   ev    Trapfish's expected score (0..1): for "bot", of the move it chose; for "player", after your move,
-//         from the search behind Trapfish's previous move (null if it did not consider your move).
+//         from the reply search or the final result. Older games may lack scores for unpredicted moves.
 //   prob  "player" only: how likely Maia thought you were to play it.
 //   ms    "player": how long you took; "bot": how long Trapfish searched.
 

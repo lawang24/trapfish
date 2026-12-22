@@ -39,6 +39,8 @@ export async function botMove(human, moves, elo, depth, { varied = true } = {}) 
   return {
     move: uciOf(best.move),
     san: best.san,
+    // Score the position before tie-breaking among near-equal replies.
+    positionEv: r3(result.root.value),
     ev: r3(best.ev),
     candidates,
     predictions,
