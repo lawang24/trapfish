@@ -7,6 +7,7 @@ function setup(t) {
   const db = new DatabaseSync(":memory:");
   t.after(() => db.close());
   db.exec("CREATE TABLE moves (id INTEGER PRIMARY KEY, game_id TEXT, kind TEXT, ply INTEGER, ev REAL)");
+  db.exec("CREATE TABLE events (id INTEGER PRIMARY KEY, ts INTEGER, game_id TEXT, type TEXT, elo INTEGER)");
   const DB = {
     prepare(sql) {
       const statement = db.prepare(sql);
@@ -47,12 +48,40 @@ test("shared average includes current game and excludes undone moves and missing
     ["black", "player", 5, 0.25],
     ["only-null", "player", 0, null],
   ]) insert.run(...row);
-  const { moves } = await review();
+  const start = db.prepare("INSERT INTO events (ts, game_id, type, elo) VALUES (?, ?, 'start', ?)");
+  for (const [game, elo] of [["current", 600], ["white", 999], ["black", 1000], ["replayed", 1800], ["undone", 1500], ["missing", 1500]]) {
+    start.run(1, game, elo);
+  }
+  // A duplicate start must not count the same game twice or change its band.
+  start.run(2, "white", 2600);
+  const { moves, bands } = await review();
   assert.equal(moves.length, 2);
   assert.equal(moves[0].move, 2);
   assert.equal(moves[0].games, 4);
   assert.ok(Math.abs(moves[0].score - 0.475) < 1e-10);
   assert.deepEqual(moves[1], { move: 3, score: 0.75, games: 1 });
+  assert.deepEqual(bands["600–999"], [{ move: 2, score: 0.8, games: 2 }]);
+  assert.equal(bands["1000–1399"][0].games, 1);
+  assert.ok(Math.abs(bands["1000–1399"][0].score - 0.2) < 1e-10);
+  assert.deepEqual(bands["1000–1399"][1], { move: 3, score: 0.75, games: 1 });
+  assert.equal(bands["1800+"][0].games, 1);
+  assert.ok(Math.abs(bands["1800+"][0].score - 0.1) < 1e-10);
+  assert.equal(bands["1400–1799"], undefined);
+});
+
+test("legacy site average remains available when the new cache cannot refresh", async t => {
+  const { db, review } = setup(t);
+  t.mock.method(console, "error", () => {});
+  db.exec(`CREATE TABLE review_cache (id INTEGER PRIMARY KEY, updated_at INTEGER NOT NULL, moves TEXT NOT NULL);
+    INSERT INTO review_cache VALUES (1, 100, '[{"move":5,"score":0.4,"games":20}]');
+    ALTER TABLE moves RENAME TO offline`);
+  assert.deepEqual(await review(), {
+    moves: [{ move: 5, score: 0.4, games: 20 }],
+    bands: {},
+    updatedAt: 100,
+  });
+  db.exec("ALTER TABLE offline RENAME TO moves");
+  assert.ok((await review()).updatedAt > 100);
 });
 
 test("concurrent requests share one refresh per hour, even for an empty cache", async t => {

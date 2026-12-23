@@ -212,8 +212,8 @@
   <aside>
     <div class="card" id="reviewCard" hidden>
       <h2>Game review</h2>
-      <p>Your expected score vs. the site average</p>
-      <div class="reviewLegend"><span><i></i>You</span><span class="field"><i></i>Site average</span></div>
+      <p>Your expected score vs. your rating band</p>
+      <div class="reviewLegend"><span><i></i>You</span><span class="field"><i></i><span id="reviewBandLabel">Rating band</span></span></div>
       <svg id="reviewChart" viewBox="0 0 320 192" role="img" aria-label="Expected score by player move number" tabindex="0"></svg>
       <div id="reviewDetail" aria-live="polite"></div>
       <div id="reviewNote"></div>
@@ -314,6 +314,7 @@
 
 <script type="module">
 import { Chessground } from "./vendor/chessground/chessground.min.js";
+import { ratingBand, MIN_COMPARISON_GAMES } from "./engine/review.js";
 
 const $ = id => document.getElementById(id);
 const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -476,7 +477,7 @@ async function play(uci) {
     game.positions.push(st);
     render();
     if (!game.started) {  // a game counts once you make a move
-      game.started = true; track("start");
+      game.started = true; game.startElo = game.elo; track("start");
       game.queue.splice(0).forEach(m => track(m.type, m));
     }
     const san = st.sans[ply];
@@ -658,7 +659,12 @@ $("channelForm").onsubmit = async e => {
 };
 
 async function showReview() {
-  const review = { position: st.moves.length, field: new Map(), status: "Loading site average…" };
+  const review = {
+    position: st.moves.length,
+    band: ratingBand(game.startElo ?? game.elo),
+    field: new Map(),
+    status: "Loading rating-band average…",
+  };
   game.review = review;
   closeSubmission();
   $("credit").disabled = $("cancelSubmission").disabled = false;
@@ -673,33 +679,39 @@ async function showReview() {
   try {
     if (SERVER) throw new Error("Site averages are unavailable in local server mode");
     const response = await fetch("api/review");
-    if (!response.ok) throw new Error("Site average unavailable");
+    if (!response.ok) throw new Error("Rating-band average unavailable");
     const data = await response.json();
-    review.field = new Map(data.moves.filter(row => Number.isInteger(row.move) && row.move > 0 &&
+    const parse = rows => new Map((Array.isArray(rows) ? rows : []).filter(row => Number.isInteger(row.move) && row.move > 0 &&
       Number.isFinite(row.score) && row.score >= 0 && row.score <= 1 &&
       Number.isInteger(row.games) && row.games > 0).map(row => [row.move, row]));
-    review.status = review.field.size ? "" : "No scored moves in the latest site average.";
+    review.field = parse(data.bands?.[review.band]);
+    review.status = review.field.size ? "" : "No scored moves available for this rating band.";
     if (Date.now() - data.updatedAt > 3600000) {
-      review.status = "Showing the last available site average from " + new Date(data.updatedAt).toLocaleString() + ".";
+      review.status = "Showing the last available average from " + new Date(data.updatedAt).toLocaleString() + ".";
     }
   } catch {
-    review.status = "Site average unavailable.";
+    review.status = "Rating-band average unavailable.";
   }
   if (game.review === review) renderReview();
 }
 
 function reviewMoves() {
+  const review = game.review;
+  const eligible = row => row && row.games >= MIN_COMPARISON_GAMES ? row.score : undefined;
   const moves = [{ ply: -1, move: 0, score: 0.5, field: 0.5 }];
   for (let ply = you === "white" ? 0 : 1; ply < st.moves.length; ply += 2) {
     const move = Math.floor(ply / 2) + 1;
-    const field = game.review.field.get(move);
-    moves.push({ ply, move, san: st.sans[ply], score: game.scores[ply], field: field?.score, games: field?.games });
+    const field = review.field.get(move);
+    moves.push({ ply, move, san: st.sans[ply], score: game.scores[ply],
+      field: eligible(field), games: field?.games });
   }
   return moves;
 }
 
 function renderReview() {
   const review = game.review;
+  const bandLabel = review.band ? review.band + " Elo" : "Rating band";
+  $("reviewBandLabel").textContent = bandLabel;
   const moves = reviewMoves();
   const selected = moves.findLast(m => m.ply < review.position);
   const x = move => 36 + move * 270 / Math.max(1, moves.length - 1);
@@ -713,7 +725,8 @@ function renderReview() {
   function series(key, color, dashed = false) {
     const path = moves.map((m, i) => m[key] == null ? "" :
       `${i === 0 || moves[i - 1][key] == null ? "M" : "L"}${x(m.move)} ${y(m[key])}`).join(" ");
-    const points = moves.filter(m => m[key] != null).map(m => `
+    const points = moves.filter((m, i) => m[key] != null && (moves.length <= 30 || m === selected ||
+      (moves[i - 1]?.[key] == null && moves[i + 1]?.[key] == null))).map(m => `
       <circle cx="${x(m.move)}" cy="${y(m[key])}" r="${m === selected ? 4.5 : 2.5}" fill="${color}">
         <title>${m.move === 0 ? "Starting position" : `Move ${m.move}`}: ${pct(m[key])}${key === "field" && m.games != null ? ` (${m.games} games)` : ""}</title>
       </circle>`).join("");
@@ -730,13 +743,15 @@ function renderReview() {
   if (selected.move > 0) {
     const diff = selected.score == null || selected.field == null ? null : Math.round(100 * (selected.score - selected.field));
     $("reviewDetail").innerHTML = `<div class="reviewValues"><b>${selected.move}. ${selected.san}</b>
-      <span>You <b class="yours">${selected.score == null ? "—" : pct(selected.score)}</b> · Site <b>${selected.field == null ? "—" : pct(selected.field)}</b></span>
+      <span>You <b class="yours">${selected.score == null ? "—" : pct(selected.score)}</b> · ${review.band ?? "Band"} <b>${selected.field == null ? "—" : pct(selected.field)}</b></span>
       ${diff == null ? "" : `<b class="${diff > 0 ? "positive" : diff < 0 ? "negative" : ""}">${diff > 0 ? "+" : ""}${diff} pp</b>`}</div>
-      ${selected.games == null ? "" : `<div>${selected.games.toLocaleString()} ${selected.games === 1 ? "game" : "games"}</div>`}`;
+      ${selected.games == null ? "" : `<div>${selected.games.toLocaleString()} ${selected.games === 1 ? "game" : "games"}${selected.games < MIN_COMPARISON_GAMES ? ` · ${MIN_COMPARISON_GAMES} needed` : ""}</div>`}`;
   } else {
-    $("reviewDetail").textContent = "Starting position · You 50% · Site 50%";
+    $("reviewDetail").textContent = `Starting position · You 50% · ${review.band ?? "Band"} 50%`;
   }
-  $("reviewNote").textContent = review.status || "Site average updates hourly and includes all scored games.";
+  $("reviewNote").textContent = review.status || (selected.move > 0 && selected.games == null ?
+    "Not enough scored games in this rating band reached this move." :
+    "Rating-band average updates hourly.");
 }
 
 function reviewPosition(position) {
