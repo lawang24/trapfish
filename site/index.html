@@ -160,6 +160,46 @@
     #statusCard, #thinkCard { order: -1; }
     #reviewCard { order: -2; }
   }
+
+  /* Feedback */
+  .fbTop,.fbBottom,.fbLabel,.fbAttach {display:flex;align-items:center;justify-content:space-between;gap:10px}
+  #feedback,.fbClose,.fbSubmit {font:inherit;cursor:pointer;border:0}
+  #feedback {background:none;color:inherit;text-decoration:underline;padding:0}
+  .fbLinks {display:flex;gap:8px;align-items:center;margin-top:4px}
+  .foot a:hover,#feedback:hover {color:var(--accent)}
+  #feedbackPanel {position:fixed;inset:0 auto 0 var(--left);width:360px;margin:auto 0;max-width:100%;max-height:calc(100dvh - 32px);padding:20px;background:#282622;color:var(--text);border:1px solid #4b473f;border-radius:14px;box-shadow:0 16px 54px #0009;overscroll-behavior:contain}
+  #feedbackPanel::backdrop {background:#08070466}
+  body:has(#feedbackPanel[open]) {overflow:hidden}
+  #feedbackPanel h2 {font-size:21px;letter-spacing:-.5px;margin:0}
+  .fbClose {display:grid;place-items:center;width:36px;height:36px;background:transparent;color:#c7c3bd;font-size:24px;border-radius:7px;margin-right:-6px}
+  .fbClose:hover {background:var(--line)}
+  #feedbackPanel label,.fbLabel {font-size:13px;color:var(--text);font-weight:600;margin:16px 0 7px}
+  #feedbackPanel small {font-size:12px;font-weight:400;color:#b5afa5}
+  #feedbackPanel :focus-visible,#feedback:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+  #feedbackPanel textarea,#feedbackPanel input[type=email] {display:block;width:100%;font:inherit;line-height:1.45;font-size:15px;background:#1b1a17;border:1px solid #504c44;color:var(--text);padding:11px;border-radius:7px}
+  #feedbackPanel textarea {min-height:102px;resize:vertical}
+  #feedbackPanel ::placeholder {color:#a6a098}
+  #feedbackPanel .fbAttach {font-weight:400;justify-content:flex-start;gap:8px;cursor:pointer}
+  .fbAttach input {margin:0;width:17px;height:17px;accent-color:var(--accent)}
+  #fbLine {font:12px/1.6 monospace;max-height:62px;overflow:auto;color:#cbc6bd}
+  .fbBottom {margin-top:18px;padding-top:15px;border-top:1px solid #45413a;gap:12px}
+  .fbSubmit {border-radius:7px;background:var(--accent);color:#221a0b;font-size:14px;font-weight:650;padding:12px 14px;flex:none}
+  .fbSubmit:hover {filter:brightness(1.08)}
+  #fbThanks {text-align:center;padding:10px 0 8px}
+  #fbThanks svg {color:#9cc968;margin-bottom:12px}
+  #fbThanks p {font-size:14px;color:#c4bfb5;margin:8px 0 20px}
+  @media(max-width:760px){
+    .fbLinks {gap:12px}
+    .fbLinks a,#feedback {display:inline-flex;align-items:center;min-height:44px}
+    #feedbackPanel {inset:auto 0 0;width:100%;max-height:95dvh;padding:16px 20px calc(20px + env(safe-area-inset-bottom));margin:0;border-radius:18px 18px 0 0}
+    #feedbackPanel::backdrop {background:#0807048c}
+    #feedbackPanel textarea,#feedbackPanel input[type=email] {font-size:16px}
+    .fbClose {width:44px;height:44px}
+    @media(prefers-reduced-motion:no-preference){
+      #feedbackPanel[open] {animation:sheet .18s ease-out}
+      @keyframes sheet {from {transform:translateY(45px);opacity:.5}}
+    }
+  }
 </style>
 </head>
 <body>
@@ -241,10 +281,36 @@
       <div id="think"></div>
     </div>
     <p class="muted foot"><span id="where">Runs entirely in your browser.</span> Move prediction by
-      <a href="https://github.com/CSSLab/maia3">Maia-3</a> (AGPL-3.0) ·
-      <a id="source" href="https://github.com/lawang24/trapfish">Source code</a></p>
+      <a href="https://github.com/CSSLab/maia3">Maia-3</a> (AGPL-3.0)
+      <span class="fbLinks"><a id="source" href="https://github.com/lawang24/trapfish">Source code</a> ·
+        <button id="feedback" aria-haspopup="dialog">Send Feedback</button>
+      </span></p>
   </aside>
 </main>
+<dialog id="feedbackPanel" aria-labelledby="fbHeading">
+  <div class="fbTop">
+    <h2 id="fbHeading">Send Feedback</h2>
+    <button class="fbClose" aria-label="Close feedback" autofocus>×</button>
+  </div>
+  <form id="fbForm" method="post" action="https://formspree.io/f/xzegkkkb">
+    <label class="fbLabel" for="fbMessage">Message <small id="fbCount">0 / 1,000</small></label>
+    <textarea id="fbMessage" name="message" required maxlength="1000" rows="4" placeholder="What can we improve?"></textarea>
+    <label for="fbEmail">Email <small>· Optional, for a reply</small></label>
+    <input type="email" name="email" autocomplete="email" id="fbEmail" placeholder="you@example.com">
+    <div id="fbContext" hidden>
+      <label class="fbAttach"><input id="fbInclude" type="checkbox">Include moves from this game</label>
+      <div id="fbLine" hidden></div>
+    </div>
+    <div id="fbError" role="alert" style="color:#efa491;font-size:13px"></div>
+    <div class="fbBottom"><small>Sent via Formspree</small><button class="fbSubmit" disabled>Send Feedback</button></div>
+  </form>
+  <div id="fbThanks" hidden>
+    <svg width="46" height="46" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2"><circle cx="24" cy="24" r="21"/><path d="m14 24 7 7 14-15"/></svg>
+    <h2>Thanks for the feedback!</h2>
+    <p>Your message was sent.</p>
+    <button class="fbSubmit">Back to game</button>
+  </div>
+</dialog>
 
 <script type="module">
 import { Chessground } from "./vendor/chessground/chessground.min.js";
@@ -690,12 +756,87 @@ $("reviewChart").addEventListener("click", e => {
 });
 
 document.addEventListener("keydown", e => {
-  if (!game.review || busy || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey ||
+  if ($("feedbackPanel").open || !game.review || busy || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey ||
       e.target.closest?.("input, textarea, select, [contenteditable]")) return;
   if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
   e.preventDefault();
   reviewPosition(game.review.position + (e.key === "ArrowLeft" ? -1 : 1));
 });
+
+// Feedback goes directly to Formspree. Only attach the moves the player previewed.
+{
+  const open = $("feedback"), panel = $("feedbackPanel"), form = $("fbForm");
+  const send = form.querySelector(".fbSubmit");
+  function layout() {
+    panel.style.setProperty('--left', document.querySelector('aside').getBoundingClientRect().left+'px');
+  }
+  layout();
+  window.addEventListener('resize',layout);
+  function update() {
+    const message = $('fbMessage');
+    $('fbCount').textContent = message.value.length.toLocaleString()+' / 1,000';
+    send.disabled = !message.value.trim();
+    $('fbLine').hidden = !$('fbInclude').checked;
+  }
+  open.onclick = () => {
+    const line = $('moves').textContent.trim();
+    $('fbContext').hidden = !line;
+    $('fbLine').textContent = line;
+    $('fbInclude').checked = false;
+    update();
+    panel.showModal();
+  };
+  form.oninput = update;
+  form.onsubmit = async e => {
+    e.preventDefault();
+    if (send.disabled || !$('fbMessage').value.trim()) return;
+    $('fbError').textContent = '';
+    const data = new FormData(form);
+    if (!$('fbEmail').value.trim()) data.delete('email');
+    if ($('fbInclude').checked && !$('fbContext').hidden) data.set('moves', $('fbLine').textContent);
+    send.textContent = 'Sending…';
+    for (const control of form.elements) control.disabled = true;
+    panel.querySelector('.fbClose').disabled = true;
+    try {
+      const response = await fetch(form.action, {
+        method: 'POST', body: data, headers: {Accept:'application/json'},
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!response.ok || !response.headers.get('Content-Type')?.includes('application/json')) {
+        $('fbError').textContent = response.status === 429 ? 'Too many requests. Try again later.' : 'Couldn’t send feedback. Please try again.';
+        return;
+      }
+    } catch {
+      $('fbError').textContent = 'Couldn’t confirm delivery. Check your connection and try again.';
+      return;
+    } finally {
+      for (const control of form.elements) control.disabled = false;
+      panel.querySelector('.fbClose').disabled = false;
+      send.textContent = 'Send Feedback';
+    }
+    form.hidden = true;
+    $('fbHeading').hidden = true;
+    $('fbThanks').hidden = false;
+    panel.setAttribute('aria-label','Thanks for the feedback');
+    panel.removeAttribute('aria-labelledby');
+    $('fbThanks').querySelector('button').focus();
+  };
+  panel.onclose = () => {
+    $('fbError').textContent = '';
+    if (form.hidden) form.reset();
+    form.hidden = $('fbHeading').hidden = false;
+    $('fbThanks').hidden = true;
+    panel.setAttribute('aria-labelledby','fbHeading');
+    panel.removeAttribute('aria-label');
+    open.focus({preventScroll:true});
+  };
+  panel.oncancel = e => { if ($('fbMessage').disabled) e.preventDefault(); };
+  panel.querySelector('.fbClose').onclick = $('fbThanks').querySelector('button').onclick = () => panel.close();
+  panel.onclick = e => {
+    const r = panel.getBoundingClientRect();
+    if (!$('fbMessage').disabled && e.target === panel && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) panel.close();
+  };
+}
 
 function seg(id, cb) {
   $(id).querySelectorAll("button").forEach(b => b.onclick = () => {
