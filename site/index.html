@@ -172,7 +172,7 @@
   <aside>
     <div class="card" id="reviewCard" hidden>
       <h2>Game review</h2>
-      <p>Your expected score vs. other Trapfish players</p>
+      <p>Your expected score vs. the site average</p>
       <div class="reviewLegend"><span><i></i>You</span><span class="field"><i></i>Site average</span></div>
       <svg id="reviewChart" viewBox="0 0 320 192" role="img" aria-label="Expected score by player move number" tabindex="0"></svg>
       <div id="reviewDetail" aria-live="polite"></div>
@@ -598,7 +598,7 @@ async function showReview() {
   $("credit").disabled = $("cancelSubmission").disabled = false;
   $("submitGame").textContent = "Submit game";
   $("channelSaved").hidden = true;
-  $("channel").hidden = true;
+  $("channel").hidden = !game.canSubmit;
   $("reviewCard").hidden = false;
   $("reviewCard").parentElement.classList.add("reviewing");
   $("reviewCard").parentElement.scrollTop = 0;
@@ -606,17 +606,16 @@ async function showReview() {
   renderReview();
   try {
     if (SERVER) throw new Error("Site averages are unavailable in local server mode");
-    const response = await fetch(`api/review?game=${encodeURIComponent(game.id)}`);
-    if (game.review === review && game.canSubmit && response.ok &&
-        response.headers.get("Content-Type")?.includes("application/json")) {
-      $("channel").hidden = false;
-    }
+    const response = await fetch("api/review");
     if (!response.ok) throw new Error("Site average unavailable");
     const data = await response.json();
     review.field = new Map(data.moves.filter(row => Number.isInteger(row.move) && row.move > 0 &&
       Number.isFinite(row.score) && row.score >= 0 && row.score <= 1 &&
       Number.isInteger(row.games) && row.games > 0).map(row => [row.move, row]));
-    review.status = review.field.size ? "" : "No other games with scored moves yet.";
+    review.status = review.field.size ? "" : "No scored moves in the latest site average.";
+    if (Date.now() - data.updatedAt > 3600000) {
+      review.status = "Showing the last available site average from " + new Date(data.updatedAt).toLocaleString() + ".";
+    }
   } catch {
     review.status = "Site average unavailable.";
   }
@@ -667,11 +666,11 @@ function renderReview() {
     $("reviewDetail").innerHTML = `<div class="reviewValues"><b>${selected.move}. ${selected.san}</b>
       <span>You <b class="yours">${selected.score == null ? "—" : pct(selected.score)}</b> · Site <b>${selected.field == null ? "—" : pct(selected.field)}</b></span>
       ${diff == null ? "" : `<b class="${diff > 0 ? "positive" : diff < 0 ? "negative" : ""}">${diff > 0 ? "+" : ""}${diff} pp</b>`}</div>
-      ${selected.games == null ? "" : `<div>${selected.games.toLocaleString()} other games</div>`}`;
+      ${selected.games == null ? "" : `<div>${selected.games.toLocaleString()} ${selected.games === 1 ? "game" : "games"}</div>`}`;
   } else {
     $("reviewDetail").textContent = "Starting position · You 50% · Site 50%";
   }
-  $("reviewNote").textContent = review.status || "Site average at each move across other games. Gaps indicate unavailable scores.";
+  $("reviewNote").textContent = review.status || "Site average updates hourly and includes all scored games.";
 }
 
 function reviewPosition(position) {
