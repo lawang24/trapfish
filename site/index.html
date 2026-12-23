@@ -42,15 +42,15 @@
   :root {
     --bg: #161512; --panel: #262421; --line: #3a3733; --text: #e8e6e3; --muted: #9a968f;
     --accent: #e6a23c; --good: #81b64c;
-    --gap: 20px; --pad: 20px; --side: 360px;
+    --gap: 20px; --pad: 20px; --side: 360px; --header: 62px;
     /* As big as the window allows, leaving room for the side panel. */
-    --board: min(calc(100vh - 2 * var(--pad)), calc(100vw - var(--side) - var(--gap) - 2 * var(--pad)));
+    --board: min(calc(100dvh - var(--header) - var(--pad)), calc(100vw - var(--side) - var(--gap) - 2 * var(--pad)));
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
   body { margin: 0; background: var(--bg); color: var(--text);
          font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-  main { display: flex; gap: var(--gap); padding: var(--pad); justify-content: center; align-items: flex-start; }
+  main { display: flex; gap: var(--gap); padding: 0 var(--pad) var(--pad); justify-content: center; align-items: flex-start; }
 
   #boardBox { position: relative; flex: none; }
   #board { width: var(--board); height: var(--board); box-shadow: 0 8px 30px rgba(0,0,0,.5); }
@@ -78,8 +78,13 @@
   .card { background: var(--panel); border-radius: 8px; padding: 14px 16px; }
   .card h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); margin: 0 0 10px; }
 
-  .hero h1 { font-size: 26px; margin: 0; letter-spacing: .2px; }
-  .hook { font-size: 16px; font-weight: 600; margin: 6px 0 4px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 6px;
+           height: var(--header); margin: auto; width: calc(var(--board) + var(--gap) + var(--side)); }
+  header h1 { display: flex; align-items: center; gap: 6px; font-size: 20px; margin: 0; letter-spacing: -.4px; }
+  header svg { color: var(--accent); }
+  #gameCount { color: #d0ccc4; font-size: 14px; }
+  #gameCount b { color: #f1b65d; font-size: 16px; margin-right: 2px; font-variant-numeric: tabular-nums; }
+  .hook { font-size: 16px; font-weight: 600; margin: 0 0 4px; }
   .quip { color: var(--muted); font-size: 13px; margin: 0; }
   .quip em { color: var(--text); font-style: normal; }
 
@@ -154,6 +159,7 @@
   /* Narrow windows: stack the panel under a full-width board. */
   @media (max-width: 760px) {
     :root { --pad: 12px; --board: calc(100vw - 2 * var(--pad)); }
+    header { width: var(--board); }
     main { flex-direction: column; align-items: center; }
     aside { width: var(--board); max-height: none; overflow: visible; }
     /* Keep whose turn it is, the moves and Trapfish's last move right under the board. */
@@ -203,6 +209,12 @@
 </style>
 </head>
 <body>
+<header>
+  <h1><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M5 20h14M6 17h12c0-9-1-11-7-14l-.6 3L4 11l2 3 5-2-5 5Z"/><circle cx="11" cy="8.7" r=".65" fill="currentColor"/>
+  </svg>Trapfish</h1>
+  <span id="gameCount" hidden><b></b> games played</span>
+</header>
 <main>
   <section id="boardBox">
     <div id="board"></div>
@@ -235,7 +247,6 @@
       </div>
     </div>
     <div class="card hero">
-      <h1>Trapfish</h1>
       <p class="hook">A chess bot that plays for the highest expected value, not the best move. In other words, "hope chess".</p>
       <p class="quip">Most engines assume you'll find the best reply. Trapfish uses Maia-3, a model trained on millions of Lichess games, to predict what a player at your rating will actually play, then picks the move that scores best against that. Built to end the game before your coffee cools.</p>
       <details class="how">
@@ -408,6 +419,19 @@ function askPromotion(cands) {
 
 // Where moves are computed: the Python server (`trapfish web`), or a worker in this tab.
 const SERVER = !!window.TRAPFISH_SERVER;
+async function showGameCount() {
+  try {
+    const response = await fetch("api/game-count");
+    if (!response.ok) return;
+    const { count } = await response.json();
+    if (!Number.isSafeInteger(count) || count < 1) return;
+    const label = $("gameCount");
+    label.querySelector("b").textContent = count.toLocaleString();
+    if (count === 1) label.lastChild.textContent = " game played";
+    label.hidden = false;
+  } catch { /* The optional counter must never block play. */ }
+}
+if (!SERVER) showGameCount();
 const calls = new Map();
 let nextId = 0, engineReady = SERVER, engineError = null, engine = null;
 if (SERVER) {
