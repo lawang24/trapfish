@@ -1,16 +1,16 @@
-// Cloudflare Pages Function: POST /api/event records one anonymous game event in D1.
+// Cloudflare Pages Function: POST /api/event records one game event in D1.
 //
 // The page sends one of:
-//   { type: "start" | "end" | "abandon", game, elo, depth, color, result?, reason?, plies? }  -> events
+//   { type: "start" | "end" | "abandon", game, visitor?, elo, depth, color, result?, reason?, plies? }  -> events
 //   { type: "move" | "undo", game, elo, depth, ply, side?, uci?, san?, fen?, ev?, prob?, ms? } -> moves
 // "start" is sent on the player's first move of a game (earlier rows, from Dec 15 2026, were sent on page load).
 // "abandon" is sent when a started, unfinished game is left: reason "new game" or "left page".
-// Nothing identifying is stored: no IP, no cookies; only the visitor's country from Cloudflare.
+// A random browser UUID links games across visits. We store country, but no IP or cookies.
 //
 // Tables (created once with `npx wrangler d1 execute trapfish-events --remote --command "..."`):
 //   CREATE TABLE events (id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, type TEXT NOT NULL,
 //     game_id TEXT, elo INTEGER, depth INTEGER, color TEXT, result TEXT, reason TEXT,
-//     plies INTEGER, country TEXT);
+//     plies INTEGER, country TEXT, visitor_id TEXT);
 //   CREATE TABLE moves (id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, game_id TEXT NOT NULL,
 //     kind TEXT NOT NULL, ply INTEGER, uci TEXT, san TEXT, fen TEXT, ev REAL, prob REAL,
 //     ms INTEGER, elo INTEGER, depth INTEGER);
@@ -51,12 +51,27 @@ export async function onRequestPost({ request, env }) {
     return new Response(null, { status: 204 });
   }
 
-  await env.DB.prepare(
-    "INSERT INTO events (ts, type, game_id, elo, depth, color, result, reason, plies, country) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+  const visitor = typeof e.visitor === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(e.visitor)
+    ? e.visitor.toLowerCase() : null;
+  const insert = () => env.DB.prepare(
+    "INSERT INTO events (ts, type, game_id, elo, depth, color, result, reason, plies, country, visitor_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
   ).bind(
     Date.now(), type, game, elo, depth,
     oneOf(e.color, ["white", "black"]), oneOf(e.result, ["1-0", "0-1", "1/2-1/2"]),
-    text(e.reason, 40), int(e.plies, 0, 2000), request.cf?.country ?? null,
+    text(e.reason, 40), int(e.plies, 0, 2000), request.cf?.country ?? null, visitor,
   ).run();
+  try {
+    await insert();
+  } catch (error) {
+    if (!error.message.includes("has no column named visitor_id")) throw error;
+    // Upgrade existing databases on first use. Concurrent requests may race to add the column.
+    try {
+      await env.DB.prepare("ALTER TABLE events ADD COLUMN visitor_id TEXT").run();
+    } catch (migrationError) {
+      if (!migrationError.message.includes("duplicate column name: visitor_id")) throw migrationError;
+    }
+    await insert();
+  }
   return new Response(null, { status: 204 });
 }

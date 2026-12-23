@@ -63,6 +63,24 @@ cross-origin isolation: on Cloudflare Pages `site/_headers` provides it; on GitH
   supplies the `RMSNorm` layer Maia-3 expects from newer torch.
 - Maia-3 is AGPL-3.0. If Trapfish is ever served publicly (e.g. a web app), AGPL obligations apply.
 
+## Games per browser
+
+On the first player move, the Pages site saves a random UUID in localStorage
+under `trapfish_visitor_id`. The event handler adds `events.visitor_id` on first
+use. Historical games and browsers with storage disabled have no ID.
+Clearing site data resets the ID. People sharing a browser profile share an ID.
+
+Run this in D1 to see which browsers started the most games. Count each game
+once, even if its start event arrived twice.
+
+```sql
+SELECT visitor_id, COUNT(DISTINCT game_id) AS games
+FROM events
+WHERE type = 'start' AND visitor_id IS NOT NULL
+GROUP BY visitor_id
+ORDER BY games DESC;
+```
+
 ## Reviewing channel submissions
 
 On the Pages site, players can opt in below the game review. Only **Submit game**

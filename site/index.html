@@ -291,7 +291,7 @@
       <h2>Trapfish's last move</h2>
       <div id="think"></div>
     </div>
-    <p class="muted foot"><span id="where">Runs entirely in your browser.</span> Move prediction by
+    <p class="muted foot"><span id="where">The engine runs in your browser. We record moves and use a random ID stored in this browser to count repeat players.</span> Move prediction by
       <a href="https://github.com/CSSLab/maia3">Maia-3</a> (AGPL-3.0)
       <span class="fbLinks"><a id="source" href="https://github.com/lawang24/trapfish">Source code</a> ·
         <button id="feedback" aria-haspopup="dialog">Send Feedback</button>
@@ -581,11 +581,25 @@ async function newGame() {
   if (you === "black") await botMove(); else updateStatus();
 }
 
-// Anonymous game records: games started (your first move), finished and abandoned, plus every move and undo
-// with its position and Trapfish's numbers. Only an explicit channel submission links a name to a game.
+function visitorId() {
+  try {
+    const key = "trapfish_visitor_id";
+    const saved = localStorage.getItem(key);
+    if (saved) return saved;
+    const id = crypto.randomUUID();
+    localStorage.setItem(key, id);
+    return id;
+  } catch {
+    // Storage may be blocked or full. Keep recording the game without a visitor ID.
+    return undefined;
+  }
+}
+
 function track(type, extra = {}) {
   if (SERVER) return;
-  const body = JSON.stringify({ type, game: game.id, elo: game.elo, depth: game.depth, color: you, ...extra });
+  if (type === "start") game.visitor = visitorId();
+  const visitor = type === "move" || type === "undo" ? undefined : game.visitor;
+  const body = JSON.stringify({ type, game: game.id, visitor, elo: game.elo, depth: game.depth, color: you, ...extra });
   try { navigator.sendBeacon("api/event", body); } catch {}
 }
 // Moves made before your first move (Trapfish's opening move when you play black) wait until the game counts.
