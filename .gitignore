@@ -6,3 +6,7 @@ __pycache__/
 *.egg-info/
 node_modules/
 .wrangler/
+
+.DS_Store
+/reel/
+/.claude/launch.json
