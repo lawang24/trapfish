@@ -117,6 +117,8 @@ def make_handler(app: App):
             if self.path in ("/", "/index.html"):
                 page = (SITE / "index.html").read_bytes().replace(*SERVER_FLAG)
                 self._send(200, page, "text/html; charset=utf-8")
+            elif self.path == "/favicon.png":
+                self._send(200, (SITE / "favicon.png").read_bytes(), "image/png")
             elif self.path.startswith("/vendor/"):
                 path = (SITE / self.path.lstrip("/")).resolve()
                 ctype = STATIC_TYPES.get(path.suffix)
